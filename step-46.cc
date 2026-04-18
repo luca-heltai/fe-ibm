@@ -51,13 +51,15 @@
 #include <deal.II/numerics/matrix_tools.h>
 #include <deal.II/numerics/vector_tools.h>
 
+#include <deal.II/sundials/ida.h>
+
 #include <Sacado.hpp>
 
 #include <cmath>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <map>
-#include <filesystem>
 #include <type_traits>
 #include <typeinfo>
 
@@ -65,17 +67,12 @@
 // names to the global namespace
 using namespace dealii;
 using namespace dealii::Functions;
-using namespace std;
-
-using ConstraintMatrix = AffineConstraints<double>;
-
-
 
 template <int dim, int immersed_dim = dim>
 class ProblemParameters : public ParameterHandler
 {
 public:
-  ProblemParameters();
+  ProblemParameters(const std::string &parameter_file = "immersed_fem.prm");
   // Degree of approximation for
   // the finite element space of
   // the velocity and
@@ -143,21 +140,25 @@ public:
 
   double pressure_constant;
 
-  string solid_mesh;
+  std::string solid_mesh;
 
-  string fluid_mesh;
+  std::string fluid_mesh;
 
-  string output_name;
+  std::string output_name;
+
+  SUNDIALS::IDA<Vector<double>>::AdditionalData dae_data;
 };
 
 template <int dim, int immersed_dim>
-ProblemParameters<dim, immersed_dim>::ProblemParameters()
+ProblemParameters<dim, immersed_dim>::ProblemParameters(
+  const std::string &parameter_file)
   : W_0(dim)
   , u_0(dim + 1)
   , u_g(dim + 1)
   , u_gt(dim + 1)
   , force(dim + 1)
   , component_mask(dim + 1, true)
+  , dae_data()
 {
   this->enter_subsection("W0");
   ParsedFunction<immersed_dim>::declare_parameters(*this, dim);
@@ -177,6 +178,48 @@ ProblemParameters<dim, immersed_dim>::ProblemParameters()
 
   this->enter_subsection("force");
   ParsedFunction<dim>::declare_parameters(*this, dim + 1);
+  this->leave_subsection();
+
+  this->enter_subsection("DAE");
+  this->declare_entry("Initial time",
+                      std::to_string(dae_data.initial_time),
+                      Patterns::Double());
+  this->declare_entry("Final time",
+                      std::to_string(dae_data.final_time),
+                      Patterns::Double());
+  this->declare_entry("Initial step size",
+                      std::to_string(dae_data.initial_step_size),
+                      Patterns::Double());
+  this->declare_entry("Min step size",
+                      std::to_string(dae_data.minimum_step_size),
+                      Patterns::Double());
+  this->declare_entry("Output period",
+                      std::to_string(dae_data.output_period),
+                      Patterns::Double());
+  this->declare_entry("Absolute error tolerance",
+                      std::to_string(dae_data.absolute_tolerance),
+                      Patterns::Double());
+  this->declare_entry("Relative error tolerance",
+                      std::to_string(dae_data.relative_tolerance),
+                      Patterns::Double());
+  this->declare_entry("Maximum number of nonlinear iterations",
+                      std::to_string(dae_data.maximum_non_linear_iterations),
+                      Patterns::Integer(1));
+  this->declare_entry("Maximum number of nonlinear iterations for IC",
+                      std::to_string(dae_data.maximum_non_linear_iterations_ic),
+                      Patterns::Integer(1));
+  this->declare_entry("Maximum BDF order",
+                      std::to_string(dae_data.maximum_order),
+                      Patterns::Integer(1));
+  this->declare_entry("Ignore algebraic terms for error computations",
+                      dae_data.ignore_algebraic_terms_for_errors ? "true" :
+                                                                   "false",
+                      Patterns::Bool());
+  this->declare_entry("Provide jacobian preconditioner",
+                      "true",
+                      Patterns::Bool());
+  this->declare_entry("Provide jacobian product", "true", Patterns::Bool());
+  this->declare_entry("Use iterative algorithm", "true", Patterns::Bool());
   this->leave_subsection();
 
   this->declare_entry("Fluid refinement", "4", Patterns::Integer());
@@ -202,15 +245,21 @@ ProblemParameters<dim, immersed_dim>::ProblemParameters()
   this->declare_entry("Output base name", "out/square", Patterns::Anything());
   this->declare_entry("Dirichlet BC indicator", "1", Patterns::Integer(0, 254));
 
-  if (std::ifstream("immersed_fem.prm"))
-    this->parse_input("immersed_fem.prm", "", true);
+  if (std::ifstream(parameter_file.c_str()))
+    this->parse_input(parameter_file, "", true);
   else
     {
-      std::ofstream ofile("immersed_fem.prm");
+      std::ofstream ofile(parameter_file.c_str());
       this->print_parameters(ofile,
                              ParameterHandler::Short | ParameterHandler::PRM);
-      AssertThrow(false, ExcMessage("Generated immersed_fem.prm for you"));
+      AssertThrow(false,
+                  ExcMessage("Generated " + parameter_file + " for you"));
     }
+  {
+    std::ofstream ofile("used_parameters.prm");
+    this->print_parameters(ofile,
+                           ParameterHandler::Short | ParameterHandler::PRM);
+  }
 
   this->enter_subsection("W0");
   W_0.parse_parameters(*this);
@@ -230,6 +279,23 @@ ProblemParameters<dim, immersed_dim>::ProblemParameters()
 
   this->enter_subsection("force");
   force.parse_parameters(*this);
+  this->leave_subsection();
+
+  this->enter_subsection("DAE");
+  dae_data.initial_time       = this->get_double("Initial time");
+  dae_data.final_time         = this->get_double("Final time");
+  dae_data.initial_step_size  = this->get_double("Initial step size");
+  dae_data.minimum_step_size  = this->get_double("Min step size");
+  dae_data.output_period      = this->get_double("Output period");
+  dae_data.absolute_tolerance = this->get_double("Absolute error tolerance");
+  dae_data.relative_tolerance = this->get_double("Relative error tolerance");
+  dae_data.maximum_non_linear_iterations =
+    this->get_integer("Maximum number of nonlinear iterations");
+  dae_data.maximum_non_linear_iterations_ic =
+    this->get_integer("Maximum number of nonlinear iterations for IC");
+  dae_data.maximum_order = this->get_integer("Maximum BDF order");
+  dae_data.ignore_algebraic_terms_for_errors =
+    this->get_bool("Ignore algebraic terms for error computations");
   this->leave_subsection();
 
   ref_f                        = this->get_integer("Fluid refinement");
@@ -348,9 +414,9 @@ private:
   QGauss<immersed_dim> quad_s;
 
   // Constraints and sparsity pattern
-  ConstraintMatrix     constraints_f;
-  ConstraintMatrix     constraints_s;
-  BlockSparsityPattern sparsity;
+  AffineConstraints<double> constraints_f;
+  AffineConstraints<double> constraints_s;
+  BlockSparsityPattern      sparsity;
 
   // We write the system as
   //    F(xi_n, xi_n_1, t ) = 0,
@@ -422,9 +488,9 @@ private:
 
   template <class Type>
   void
-  apply_constraints(vector<Type>               &local_res,
-                    const vector<Type>         &local_x,
-                    const vector<unsigned int> &dofs);
+  apply_constraints(std::vector<Type>               &local_res,
+                    const std::vector<Type>         &local_x,
+                    const std::vector<unsigned int> &dofs);
 
 
   void
@@ -669,8 +735,8 @@ ImmersedFEM<dim, immersed_dim>::apply_current_bc(BlockVector<double> &vec,
                                                  const double         t)
 {
   compute_current_bc(t);
-  map<unsigned int, double>::iterator it    = par.boundary_values.begin(),
-                                      itend = par.boundary_values.end();
+  std::map<unsigned int, double>::iterator it    = par.boundary_values.begin(),
+                                           itend = par.boundary_values.end();
 
   if (vec.size() != 0)
     for (; it != itend; ++it)
@@ -697,7 +763,7 @@ ImmersedFEM<dim, immersed_dim>::compute_current_bc(const double t)
                                            par.boundary_values_t,
                                            ComponentMask(par.component_mask));
 
-  vector<unsigned int> dofs(fe_f.dofs_per_cell);
+  std::vector<unsigned int> dofs(fe_f.dofs_per_cell);
   dh_f.begin_active()->get_dof_indices(dofs);
   unsigned int id = 0;
   // Find the first pressure dof
@@ -796,12 +862,12 @@ ImmersedFEM<dim, immersed_dim>::create_triangulation_and_dofs()
   n_dofs_W     = dh_s.n_dofs();
   n_total_dofs = n_dofs_up + n_dofs_W;
 
-  std::cout << "dim (V_h) = " << n_dofs_u << endl
-            << "dim (Q_h) = " << n_dofs_p << endl
-            << "dim (Z_h) = " << dh_s.n_dofs() << endl
-            << "Total: " << n_total_dofs << endl;
+  std::cout << "dim (V_h) = " << n_dofs_u << std::endl
+            << "dim (Q_h) = " << n_dofs_p << std::endl
+            << "dim (Z_h) = " << dh_s.n_dofs() << std::endl
+            << "Total: " << n_total_dofs << std::endl;
 
-  vector<unsigned int> all_dofs(2);
+  std::vector<unsigned int> all_dofs(2);
   all_dofs[0] = n_dofs_up;
   all_dofs[1] = n_dofs_W;
 
@@ -858,7 +924,7 @@ ImmersedFEM<dim, immersed_dim>::create_triangulation_and_dofs()
   constraints_f.close();
   constraints_s.close();
 
-  ConstraintMatrix cc;
+  AffineConstraints<double> cc;
   cc.close();
   if (fe_f.has_support_points())
     {
@@ -1058,7 +1124,7 @@ ImmersedFEM<dim, immersed_dim>::residual(const double          t,
   residual(t, current_res, xit, xi);
   dst = current_res;
 
-  cout << "t = " << t << ", R: " << dst.l2_norm() << std::endl;
+  std::cout << "t = " << t << ", R: " << dst.l2_norm() << std::endl;
 
   return 0;
 }
@@ -1083,7 +1149,7 @@ ImmersedFEM<dim, immersed_dim>::setup_jacobian_prec(
     {
       return -1;
     }
-  cout << "J Assembled. " << std::endl;
+  std::cout << "J Assembled. " << std::endl;
   return 0;
 }
 
@@ -1881,20 +1947,60 @@ ImmersedFEM<dim, immersed_dim>::run()
 
   Vector<double> solution(n_dofs());
 
-  solution = previous_xi;
-  output_step(0.0, solution, 0, par.dt);
-
   if (par.use_sundials)
     {
-      AssertThrow(false, ExcNotImplemented());
-      //       DAETimeIntegrator dae(*this);
-      //       par.enter_subsection("DAE");
-      //       dae.parse_parameters(par);
-      //       par.leave_subsection();
-      //       dae.start_ode(solution, 100000);
+      SUNDIALS::IDA<Vector<double>> ida(par.dae_data);
+
+      ida.reinit_vector = [&](Vector<double> &v) { v.reinit(n_dofs()); };
+
+      ida.residual = [&](const double          current_time,
+                         const Vector<double> &y,
+                         const Vector<double> &y_dot,
+                         Vector<double>       &dst) {
+        this->residual(current_time, dst, y, y_dot);
+      };
+
+      ida.setup_jacobian = [&](const double          current_time,
+                               const Vector<double> &y,
+                               const Vector<double> &y_dot,
+                               const double          alpha) {
+        this->setup_jacobian_prec(current_time, y, y_dot, alpha);
+      };
+
+      ida.solve_with_jacobian = [&](const Vector<double> &rhs,
+                                    Vector<double>       &dst,
+                                    const double) { JF_inv.vmult(dst, rhs); };
+
+      ida.output_step = [&](const double          current_time,
+                            const Vector<double> &sol,
+                            const Vector<double> &,
+                            const unsigned int step_number) {
+        static double previous_output_time = current_time;
+        const double  output_dt = current_time - previous_output_time;
+        this->output_step(current_time, sol, step_number, output_dt);
+        previous_output_time = current_time;
+      };
+
+      ida.differential_components = [&]() {
+        IndexSet differential_indices(n_dofs());
+        differential_indices.add_range(0, n_dofs_u);
+        differential_indices.add_range(n_dofs_up, n_total_dofs);
+        return differential_indices;
+      };
+
+      Vector<double> solution_dot(n_dofs());
+      solution     = previous_xi;
+      solution_dot = 0;
+
+      ida.solve_dae(solution, solution_dot);
+      current_xi  = solution;
+      previous_xi = solution;
     }
   else
     {
+      solution = previous_xi;
+      output_step(0.0, solution, 0, par.dt);
+
       // The overall cycle over time begins here.
       for (; t <= par.T; t += par.dt, ++time_step)
         {
@@ -1947,7 +2053,7 @@ ImmersedFEM<dim, immersed_dim>::run()
                 }
               else
                 {
-                  cout << nonlin_iter << ": " << res_norm << endl;
+                  std::cout << nonlin_iter << ": " << res_norm << std::endl;
                   current_res *= -1;
                   JF_inv.vmult(newton_update, current_res);
                   current_xi += newton_update;
@@ -2005,7 +2111,7 @@ ImmersedFEM<dim, immersed_dim>::output_step(const double          t,
   const std::string solid_pvd_entry =
     std::filesystem::path(solid_filename).filename().string();
 
-  cout << "Time " << t << ", Step " << step << ", dt = " << h << endl;
+  std::cout << "Time " << t << ", Step " << step << ", dt = " << h << std::endl;
   xi = solution;
 
   global_info_file << t << " ";
@@ -2476,13 +2582,13 @@ template <int dim, int immersed_dim>
 template <class Type>
 void
 ImmersedFEM<dim, immersed_dim>::apply_constraints(
-  vector<Type>               &local_res,
-  const vector<Type>         &local_x,
-  const vector<unsigned int> &dofs)
+  std::vector<Type>               &local_res,
+  const std::vector<Type>         &local_x,
+  const std::vector<unsigned int> &dofs)
 {
   for (unsigned int i = 0; i < dofs.size(); ++i)
     {
-      map<unsigned int, double>::iterator it =
+      std::map<unsigned int, double>::iterator it =
         par.boundary_values.find(dofs[i]);
       if (it != par.boundary_values.end())
         {
@@ -2518,13 +2624,14 @@ ImmersedFEM<dim, immersed_dim>::jacobian(double,
 // all the other tutorial programs, so there
 // is little to comment on here:
 int
-main()
+main(int argc, char **argv)
 {
   try
     {
-      ProblemParameters<2, 2> par;
-      // par.read_data ("parameter-file.prm");
-      ImmersedFEM<2> test(par);
+      const std::string parameter_file =
+        (argc > 1 ? argv[1] : "immersed_fem.prm");
+      ProblemParameters<2, 2> par(parameter_file);
+      ImmersedFEM<2>          test(par);
 
       test.run();
     }
