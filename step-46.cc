@@ -5,61 +5,60 @@
 // ones. Each one of them has been discussed
 // in previous tutorial programs, so we will
 // not get into details here.
-#include <deal.II/base/parameter_handler.h>
-#include <deal.II/base/point.h>
-#include <deal.II/base/function.h>
-#include <deal.II/base/tensor.h>
-#include <deal.II/base/parsed_function.h>
-#include <deal.II/base/quadrature_lib.h>
-#include <deal.II/base/multithread_info.h>
-#include <deal.II/base/thread_management.h>
-#include <deal.II/base/work_stream.h>
-#include <deal.II/base/parallel.h>
-#include <deal.II/base/utilities.h>
 #include <deal.II/base/conditional_ostream.h>
+#include <deal.II/base/function.h>
+#include <deal.II/base/multithread_info.h>
+#include <deal.II/base/parallel.h>
+#include <deal.II/base/parameter_handler.h>
+#include <deal.II/base/parsed_function.h>
+#include <deal.II/base/point.h>
+#include <deal.II/base/quadrature_lib.h>
+#include <deal.II/base/tensor.h>
+#include <deal.II/base/thread_management.h>
+#include <deal.II/base/utilities.h>
+#include <deal.II/base/work_stream.h>
 
-#include <deal.II/lac/vector.h>
-#include <deal.II/lac/constraint_matrix.h>
-#include <deal.II/lac/sparse_matrix.h>
-#include <deal.II/lac/solver_cg.h>
-#include <deal.II/lac/precondition.h>
-#include <deal.II/lac/solver_gmres.h>
-#include <deal.II/lac/sparse_ilu.h>
-#include <deal.II/lac/sparse_direct.h>
-#include <deal.II/lac/vector_view.h>
-
-#include <deal.II/grid/tria.h>
-#include <deal.II/grid/grid_generator.h>
-#include <deal.II/grid/grid_refinement.h>
-#include <deal.II/grid/tria_accessor.h>
-#include <deal.II/grid/tria_iterator.h>
-#include <deal.II/grid/tria_boundary_lib.h>
-#include <deal.II/grid/grid_in.h>
-
-#include <deal.II/dofs/dof_handler.h>
 #include <deal.II/dofs/dof_accessor.h>
-#include <deal.II/dofs/dof_tools.h>
+#include <deal.II/dofs/dof_handler.h>
 #include <deal.II/dofs/dof_renumbering.h>
-#include <deal.II/lac/constraint_matrix.h>
+#include <deal.II/dofs/dof_tools.h>
 
-#include <deal.II/fe/fe_q.h>
 #include <deal.II/fe/fe_dgp.h>
-#include <deal.II/fe/fe_values.h>
-#include <deal.II/fe/fe_tools.h>
+#include <deal.II/fe/fe_q.h>
 #include <deal.II/fe/fe_system.h>
+#include <deal.II/fe/fe_tools.h>
+#include <deal.II/fe/fe_values.h>
 #include <deal.II/fe/mapping_q_eulerian.h>
 
+#include <deal.II/grid/grid_generator.h>
+#include <deal.II/grid/grid_in.h>
+#include <deal.II/grid/grid_refinement.h>
+#include <deal.II/grid/tria.h>
+#include <deal.II/grid/tria_accessor.h>
+#include <deal.II/grid/tria_boundary_lib.h>
+#include <deal.II/grid/tria_iterator.h>
+
+#include <deal.II/lac/constraint_matrix.h>
+#include <deal.II/lac/precondition.h>
+#include <deal.II/lac/solver_cg.h>
+#include <deal.II/lac/solver_gmres.h>
+#include <deal.II/lac/sparse_direct.h>
+#include <deal.II/lac/sparse_ilu.h>
+#include <deal.II/lac/sparse_matrix.h>
+#include <deal.II/lac/vector.h>
+#include <deal.II/lac/vector_view.h>
+
+#include <deal.II/numerics/data_out.h>
+#include <deal.II/numerics/fe_field_function.h>
 #include <deal.II/numerics/matrix_tools.h>
 #include <deal.II/numerics/vector_tools.h>
-#include <deal.II/numerics/fe_field_function.h>
-#include <deal.II/numerics/data_out.h>
 
 #include <Sacado.hpp>
 
-#include <iostream>
-#include <fstream>
-#include <map>
 #include <cmath>
+#include <fstream>
+#include <iostream>
+#include <map>
 #include <typeinfo>
 
 // Finally we import all the deal.II
@@ -70,9 +69,8 @@ using namespace std;
 
 
 
-template <int dim, int immersed_dim=dim>
-class ProblemParameters :
-    public ParameterHandler
+template <int dim, int immersed_dim = dim>
+class ProblemParameters : public ParameterHandler
 {
 public:
   ProblemParameters();
@@ -93,7 +91,7 @@ public:
 
   // Elastic moduli of the
   // immersed solid
-  SymmetricTensor<4,immersed_dim> C_s;
+  SymmetricTensor<4, immersed_dim> C_s;
 
   // Time step
 
@@ -151,32 +149,32 @@ public:
 };
 
 template <int dim, int immersed_dim>
-ProblemParameters<dim,immersed_dim>::ProblemParameters() :
-  W_0(dim),
-  u_0(dim+1),
-  u_g(dim+1),
-  u_gt(dim+1),
-  force(dim+1),
-  component_mask(dim+1, true)
+ProblemParameters<dim, immersed_dim>::ProblemParameters()
+  : W_0(dim)
+  , u_0(dim + 1)
+  , u_g(dim + 1)
+  , u_gt(dim + 1)
+  , force(dim + 1)
+  , component_mask(dim + 1, true)
 {
   this->enter_subsection("W0");
   ParsedFunction<immersed_dim>::declare_parameters(*this, dim);
   this->leave_subsection();
-  
+
   this->enter_subsection("u0");
-  ParsedFunction<dim>::declare_parameters(*this, dim+1);
+  ParsedFunction<dim>::declare_parameters(*this, dim + 1);
   this->leave_subsection();
-  
+
   this->enter_subsection("ug");
-  ParsedFunction<dim>::declare_parameters(*this, dim+1);
+  ParsedFunction<dim>::declare_parameters(*this, dim + 1);
   this->leave_subsection();
-  
+
   this->enter_subsection("ugt");
-  ParsedFunction<dim>::declare_parameters(*this, dim+1);
+  ParsedFunction<dim>::declare_parameters(*this, dim + 1);
   this->leave_subsection();
 
   this->enter_subsection("force");
-  ParsedFunction<dim>::declare_parameters(*this, dim+1);
+  ParsedFunction<dim>::declare_parameters(*this, dim + 1);
   this->leave_subsection();
 
   this->declare_entry("Fluid refinement", "4", Patterns::Integer());
@@ -193,12 +191,16 @@ ProblemParameters<dim,immersed_dim>::ProblemParameters() :
   this->declare_entry("Use sundials", "false", Patterns::Bool());
   this->declare_entry("Fix one dof of p", "false", Patterns::Bool());
   this->declare_entry("Solid pressure constant", "0.", Patterns::Double());
-  this->declare_entry("Solid mesh", "../mesh/solid_square.inp", Patterns::Anything());
-  this->declare_entry("Fluid mesh", "../mesh/fluid_square.inp", Patterns::Anything());
+  this->declare_entry("Solid mesh",
+                      "../mesh/solid_square.inp",
+                      Patterns::Anything());
+  this->declare_entry("Fluid mesh",
+                      "../mesh/fluid_square.inp",
+                      Patterns::Anything());
   this->declare_entry("Output base name", "out/square", Patterns::Anything());
-  this->declare_entry("Dirichlet BC indicator", "1", Patterns::Integer(0,254));
-  
-  if(std::ifstream("immersed_fem.prm"))
+  this->declare_entry("Dirichlet BC indicator", "1", Patterns::Integer(0, 254));
+
+  if (std::ifstream("immersed_fem.prm"))
     this->parse_input("immersed_fem.prm");
   else
     {
@@ -210,11 +212,11 @@ ProblemParameters<dim,immersed_dim>::ProblemParameters() :
   this->enter_subsection("W0");
   W_0.parse_parameters(*this);
   this->leave_subsection();
-  
+
   this->enter_subsection("u0");
   u_0.parse_parameters(*this);
   this->leave_subsection();
-  
+
   this->enter_subsection("ug");
   u_g.parse_parameters(*this);
   this->leave_subsection();
@@ -227,10 +229,10 @@ ProblemParameters<dim,immersed_dim>::ProblemParameters() :
   force.parse_parameters(*this);
   this->leave_subsection();
 
-  ref_f = this->get_integer("Fluid refinement");
-  ref_s = this->get_integer("Solid refinement");
-  dt = this->get_double("Delta t");
-  T = this->get_double("Final t");
+  ref_f                        = this->get_integer("Fluid refinement");
+  ref_s                        = this->get_integer("Solid refinement");
+  dt                           = this->get_double("Delta t");
+  T                            = this->get_double("Final t");
   update_jacobian_continuously = this->get_bool("Update J cont");
 
   rho_f = this->get_double("Fluid density");
@@ -239,26 +241,26 @@ ProblemParameters<dim,immersed_dim>::ProblemParameters() :
   rho_s = this->get_double("Solid density");
   eta_s = this->get_double("Solid viscosity");
 
-  same_viscosity = (eta_s == eta_f);
-  same_density   = (rho_s == rho_f);
-  semi_implicit = this->get_bool("Semi-implicit scheme");
+  same_viscosity        = (eta_s == eta_f);
+  same_density          = (rho_s == rho_f);
+  semi_implicit         = this->get_bool("Semi-implicit scheme");
   solid_is_compressible = this->get_bool("Solid is compressible");
-  use_sundials = this->get_bool("Use sundials");
-  fix_pressure = this->get_bool("Fix one dof of p");
-  pressure_constant = this->get_double("Solid pressure constant");
-  
-  solid_mesh = this->get("Solid mesh");
-  fluid_mesh = this->get("Fluid mesh");
+  use_sundials          = this->get_bool("Use sundials");
+  fix_pressure          = this->get_bool("Fix one dof of p");
+  pressure_constant     = this->get_double("Solid pressure constant");
+
+  solid_mesh  = this->get("Solid mesh");
+  fluid_mesh  = this->get("Fluid mesh");
   output_name = this->get("Output base name");
 
   unsigned char id = this->get_integer("Dirichlet BC indicator");
 
   component_mask[dim] = false;
-  static Functions::ZeroFunction<dim> zero(dim+1);
+  static Functions::ZeroFunction<dim> zero(dim + 1);
   zero_boundary_map[id] = &zero;
-  boundary_map[id] = &u_g;
-  boundary_map_t[id] = &u_gt;
-  
+  boundary_map[id]      = &u_g;
+  boundary_map_t[id]    = &u_gt;
+
   degree = 2;
 }
 
@@ -272,7 +274,7 @@ ProblemParameters<dim,immersed_dim>::ProblemParameters() :
 // allow a user to specify the dimension of the immersed
 // domain.  The default value of immersed_dim is dim.
 
-template <int dim, int immersed_dim=dim>
+template <int dim, int immersed_dim = dim>
 class ImmersedFEM
 {
 public:
@@ -287,7 +289,8 @@ public:
 
   typedef Sacado::Fad::DFad<double> SacDouble;
 
-  void run ();
+  void
+  run();
 
 private:
   // The object containing the problem parameters.
@@ -303,8 +306,8 @@ private:
   // Since the solid can be a manifold of dimension
   // lower than that of the fluid, the triangulation for
   // the solid domain is templated accordingly.
-  Triangulation<dim>                tria_f;
-  Triangulation<immersed_dim, dim>	tria_s;
+  Triangulation<dim>               tria_f;
+  Triangulation<immersed_dim, dim> tria_s;
 
   // The FESystems for the fluid and the solid.
   // Since the solid can be a manifold of dimension
@@ -318,12 +321,12 @@ private:
   // dim components with support over the immersed manifold of
   // immersed_dim dimension.
   FESystem<dim>               fe_f;
-  FESystem<immersed_dim, dim>	fe_s;
+  FESystem<immersed_dim, dim> fe_s;
 
   // The dof_handlers for the FESystems defined above
   // and templated accordingly.
   DoFHandler<dim>               dh_f;
-  DoFHandler<immersed_dim, dim>	dh_s;
+  DoFHandler<immersed_dim, dim> dh_s;
 
   // The triangulation defined for the immersed domain defines the
   // reference configuration of the immersed domain, where
@@ -335,16 +338,16 @@ private:
   // convenient to define a MappingQEulerian object that will
   // support such a description.  To be sure, the statement below
   // only defines a point to the mapping object in question.
-  MappingQEulerian<immersed_dim, Vector<double>, dim> * mapping;
+  MappingQEulerian<immersed_dim, Vector<double>, dim> *mapping;
 
   // The quadrature objects for the fluid and solid domains.
-  QGauss<dim>           quad_f;
-  QGauss<immersed_dim>	quad_s;
+  QGauss<dim>          quad_f;
+  QGauss<immersed_dim> quad_s;
 
   // Constraints and sparsity pattern
-  ConstraintMatrix		constraints_f;
-  ConstraintMatrix		constraints_s;
-  BlockSparsityPattern	sparsity;
+  ConstraintMatrix     constraints_f;
+  ConstraintMatrix     constraints_s;
+  BlockSparsityPattern sparsity;
 
   // We write the system as
   //    F(xi_n, xi_n_1, t ) = 0,
@@ -411,33 +414,40 @@ private:
   // In either case, [dim] and [immersed_dim] must match the
   // the values of the parameters dim and immersed_dim,
   // respectively.
-  void create_triangulation_and_dofs ();
+  void
+  create_triangulation_and_dofs();
 
-  template<class Type>
-  void apply_constraints(vector<Type> &local_res,
-                         const vector<Type> &local_x,
-                         const vector<unsigned int> &dofs);
+  template <class Type>
+  void
+  apply_constraints(vector<Type>               &local_res,
+                    const vector<Type>         &local_x,
+                    const vector<unsigned int> &dofs);
 
 
-  void apply_current_bc(BlockVector<double> &vec,
-                        const double time);
+  void
+  apply_current_bc(BlockVector<double> &vec, const double time);
 
-  void compute_current_bc(const double time);
+  void
+  compute_current_bc(const double time);
 
-  template<class Type>
-  inline bool is_sacado(const Type &t) const
+  template <class Type>
+  inline bool
+  is_sacado(const Type &t) const
   {
-    return( typeid(SacDouble) == typeid(t));
+    return (typeid(SacDouble) == typeid(t));
   }
 
 
 
-  void initialize();
+  void
+  initialize();
   // Build the sparsity of the
   // system.
-  void assemble_sparsity(Mapping<immersed_dim, dim> &mapping);
+  void
+  assemble_sparsity(Mapping<immersed_dim, dim> &mapping);
 
-  void assemble_zero_mean_value_constraints();
+  void
+  assemble_zero_mean_value_constraints();
 
   // Compute the Jacobian of the
   // residual for time derivative
@@ -446,12 +456,13 @@ private:
   // F(xit,xi,t)=0. The Jacobian
   // that is assembled is
   // alpha*dF/dxit+dF/dxi
-  void assemble_Jacobian(BlockVector<double> &residual,
-                         BlockSparseMatrix<double> &Jacobian,
-                         const BlockVector<double> &xit,
-                         const BlockVector<double> &xi,
-                         const double alpha,
-                         const double t);
+  void
+  assemble_Jacobian(BlockVector<double>       &residual,
+                    BlockSparseMatrix<double> &Jacobian,
+                    const BlockVector<double> &xit,
+                    const BlockVector<double> &xi,
+                    const double               alpha,
+                    const double               t);
 
   // Compute the residual and the
   // Jacobian of the residual for time
@@ -460,127 +471,152 @@ private:
   // as F(xit,xi,t)=0. The Jacobian
   // that is assembled is
   // dF/dxit+alpha*dF/dxi
-  template<class Type>
-  void assemble_residual_template(BlockVector<double> &residual,
-                                  BlockSparseMatrix<double> &Jacobian,
-                                  const BlockVector<double> &xit,
-                                  const BlockVector<double> &xi,
-                                  const double alpha,
-                                  const double t);
-
-  template<class Type>
-  inline void set_to_zero (Type &v) const;
-
-  template<class Type>
-  inline void set_to_zero (Table<2,Type> &v) const;
-
-  template<class Type>
-  inline void set_to_zero(std::vector<Type> &v) const;
-
-  template<class Type>
-  inline void localize( std::vector<Type> &local_x,
-                        const Vector<double> &global_xt,
-                        const Vector<double> &global_x,
-                        const unsigned int inner_offset,
-                        const unsigned int outer_offset,
-                        const std::vector< unsigned int> &dofs);
-
-  template<class Type>
-  inline void localize_fields(std::vector<std::vector<Type> >&local_ut,
-                              std::vector<std::vector<Type> >&local_u,
-                              std::vector<Table<2,Type> >&local_grad_u,
-                              std::vector<Type>&local_p,
-                              const FEValues<dim> &fe_v,
-                              const std::vector<Type> &local_x) const;
-  template<class Type>
-  inline void localize_fields(std::vector<std::vector<Type> >&local_Wt,
-                              std::vector<std::vector<Type> >&local_W,
-                              std::vector<Table<2,Type> >&local_F,
-                              std::vector<Table<2,Type> >&local_F_dot,
-                              std::vector<Table<2,Type> >&local_F_inv,
-                              std::vector<Type>&local_J,
-                              const FEValues<immersed_dim,dim> &fe_v,
-                              const std::vector<Type> &local_x) const;
-
-  template<class Type>
-  inline void distribute(BlockVector<double> &residual,
-                         BlockSparseMatrix<double> &Jacobian,
-                         const std::vector<Type> &local_res,
-                         const std::vector<unsigned int> &dofs_f,
-                         const std::vector<unsigned int> &dofs_s,
-                         const double alpha) const;
-
-  template<class Type>
-  inline void distribute(Vector<double> &residual,
-                         SparseMatrix<double> &Jacobian,
-                         const std::vector<Type> &local_res,
-                         const std::vector<unsigned int> &dofs,
-                         const unsigned int inner_offset,
-                         const double alpha) const;
-
-  inline void distribute_extra(BlockSparseMatrix<double> &Jacobian,
-                               const std::vector<SacDouble> &local_res_extra,
-                               const std::vector<unsigned int> &dofs_s,
-                               const double alpha) const;
+  template <class Type>
+  void
+  assemble_residual_template(BlockVector<double>       &residual,
+                             BlockSparseMatrix<double> &Jacobian,
+                             const BlockVector<double> &xit,
+                             const BlockVector<double> &xi,
+                             const double               alpha,
+                             const double               t);
 
   template <class Type>
-  inline Table<2,Type> piola(const Table<2,Type> &F) const;
+  inline void
+  set_to_zero(Type &v) const;
+
+  template <class Type>
+  inline void
+  set_to_zero(Table<2, Type> &v) const;
+
+  template <class Type>
+  inline void
+  set_to_zero(std::vector<Type> &v) const;
+
+  template <class Type>
+  inline void
+  localize(std::vector<Type>               &local_x,
+           const Vector<double>            &global_xt,
+           const Vector<double>            &global_x,
+           const unsigned int               inner_offset,
+           const unsigned int               outer_offset,
+           const std::vector<unsigned int> &dofs);
+
+  template <class Type>
+  inline void
+  localize_fields(std::vector<std::vector<Type>> &local_ut,
+                  std::vector<std::vector<Type>> &local_u,
+                  std::vector<Table<2, Type>>    &local_grad_u,
+                  std::vector<Type>              &local_p,
+                  const FEValues<dim>            &fe_v,
+                  const std::vector<Type>        &local_x) const;
+  template <class Type>
+  inline void
+  localize_fields(std::vector<std::vector<Type>>    &local_Wt,
+                  std::vector<std::vector<Type>>    &local_W,
+                  std::vector<Table<2, Type>>       &local_F,
+                  std::vector<Table<2, Type>>       &local_F_dot,
+                  std::vector<Table<2, Type>>       &local_F_inv,
+                  std::vector<Type>                 &local_J,
+                  const FEValues<immersed_dim, dim> &fe_v,
+                  const std::vector<Type>           &local_x) const;
+
+  template <class Type>
+  inline void
+  distribute(BlockVector<double>             &residual,
+             BlockSparseMatrix<double>       &Jacobian,
+             const std::vector<Type>         &local_res,
+             const std::vector<unsigned int> &dofs_f,
+             const std::vector<unsigned int> &dofs_s,
+             const double                     alpha) const;
+
+  template <class Type>
+  inline void
+  distribute(Vector<double>                  &residual,
+             SparseMatrix<double>            &Jacobian,
+             const std::vector<Type>         &local_res,
+             const std::vector<unsigned int> &dofs,
+             const unsigned int               inner_offset,
+             const double                     alpha) const;
+
+  inline void
+  distribute_extra(BlockSparseMatrix<double>       &Jacobian,
+                   const std::vector<SacDouble>    &local_res_extra,
+                   const std::vector<unsigned int> &dofs_s,
+                   const double                     alpha) const;
+
+  template <class Type>
+  inline Table<2, Type>
+  piola(const Table<2, Type> &F) const;
 
 
   template <class Type>
-  inline Table<2,Type> deviatoric(const Table<2,Type> &P,
-                                  const Table<2,Type> &F,
-                                  const Table<2,Type> &Finv) const;
+  inline Table<2, Type>
+  deviatoric(const Table<2, Type> &P,
+             const Table<2, Type> &F,
+             const Table<2, Type> &Finv) const;
   template <class Type>
-  inline Type spherical(const Table<2,Type> &P,
-                        const Table<2,Type> &F) const;
+  inline Type
+  spherical(const Table<2, Type> &P, const Table<2, Type> &F) const;
 
   template <class Type>
-  inline Type jacobian(const Table<2,Type> &F) const;
+  inline Type
+  jacobian(const Table<2, Type> &F) const;
 
   template <class Type>
-  inline Table<2, Type> inverse(const Table<2,Type> &F) const;
+  inline Table<2, Type>
+  inverse(const Table<2, Type> &F) const;
 
 
   /** Interface to OdeArgument */
 
-  virtual unsigned int n_dofs() const {return n_total_dofs;};
+  virtual unsigned int
+  n_dofs() const
+  {
+    return n_total_dofs;
+  };
 
-  virtual void output_step(const double t,
-                           const Vector<double> &solution,
-                           const unsigned int step_number,
-                           const double h);
+  virtual void
+  output_step(const double          t,
+              const Vector<double> &solution,
+              const unsigned int    step_number,
+              const double          h);
 
-  virtual int residual(const double t,
-                       Vector<double> &dst,
-                       const Vector<double> &src_yy,
-                       const Vector<double> &src_yp);
+  virtual int
+  residual(const double          t,
+           Vector<double>       &dst,
+           const Vector<double> &src_yy,
+           const Vector<double> &src_yp);
 
-  void residual(const double t,
-                BlockVector<double> &dst,
-                const BlockVector<double> &src_yy,
-                const BlockVector<double> &src_yp);
+  void
+  residual(const double               t,
+           BlockVector<double>       &dst,
+           const BlockVector<double> &src_yy,
+           const BlockVector<double> &src_yp);
 
-  virtual int jacobian(const double t,
-                       Vector<double> &dst,
-                       const Vector<double> &src_yy,
-                       const Vector<double> &src_yp,
-                       const Vector<double> &src,
-                       const double alpha);
+  virtual int
+  jacobian(const double          t,
+           Vector<double>       &dst,
+           const Vector<double> &src_yy,
+           const Vector<double> &src_yp,
+           const Vector<double> &src,
+           const double          alpha);
 
-  virtual int setup_jacobian_prec(const double t,
-                                  const Vector<double> &src_yy,
-                                  const Vector<double> &src_yp,
-                                  const double alpha);
+  virtual int
+  setup_jacobian_prec(const double          t,
+                      const Vector<double> &src_yy,
+                      const Vector<double> &src_yp,
+                      const double          alpha);
 
-  virtual int jacobian_prec(const double t,
-                            Vector<double> &dst,
-                            const Vector<double> &src_yy,
-                            const Vector<double> &src_yp,
-                            const Vector<double> &src,
-                            const double alpha);
+  virtual int
+  jacobian_prec(const double          t,
+                Vector<double>       &dst,
+                const Vector<double> &src_yy,
+                const Vector<double> &src_yp,
+                const Vector<double> &src,
+                const double          alpha);
 
-  virtual Vector<double> & differential_components();
+  virtual Vector<double> &
+  differential_components();
 
   double scaling;
 
@@ -591,30 +627,30 @@ private:
 
 
 template <int dim, int immersed_dim>
-ImmersedFEM<dim,immersed_dim>::ImmersedFEM(ProblemParameters<dim,immersed_dim> &par)
-  :
-    par(par),
-    fe_f(FE_Q<dim>(par.degree), dim, FE_DGP<dim>(par.degree-1), 1),
-    fe_s(FE_Q<immersed_dim, dim>(par.degree), dim),
-    dh_f(tria_f),
-    dh_s(tria_s),
-    quad_f(par.degree+2),
-    quad_s(par.degree+2)
+ImmersedFEM<dim, immersed_dim>::ImmersedFEM(
+  ProblemParameters<dim, immersed_dim> &par)
+  : par(par)
+  , fe_f(FE_Q<dim>(par.degree), dim, FE_DGP<dim>(par.degree - 1), 1)
+  , fe_s(FE_Q<immersed_dim, dim>(par.degree), dim)
+  , dh_f(tria_f)
+  , dh_s(tria_s)
+  , quad_f(par.degree + 2)
+  , quad_s(par.degree + 2)
 {
-  if(par.degree <= 1)
-    std::cout << " WARNING: The chosen pair of finite element spaces is not stable."
-              << std::endl
-              << " The obtained results will be nonsense"
-              << std::endl;
-  
-  create_triangulation_and_dofs ();
+  if (par.degree <= 1)
+    std::cout
+      << " WARNING: The chosen pair of finite element spaces is not stable."
+      << std::endl
+      << " The obtained results will be nonsense" << std::endl;
 
-  global_info_file.open((par.output_name+"_global.gpl").c_str());
+  create_triangulation_and_dofs();
+
+  global_info_file.open((par.output_name + "_global.gpl").c_str());
 }
 
 
 template <int dim, int immersed_dim>
-ImmersedFEM<dim,immersed_dim>::~ImmersedFEM()
+ImmersedFEM<dim, immersed_dim>::~ImmersedFEM()
 {
   delete mapping;
   global_info_file.close();
@@ -623,19 +659,18 @@ ImmersedFEM<dim,immersed_dim>::~ImmersedFEM()
 
 template <int dim, int immersed_dim>
 void
-ImmersedFEM<dim,immersed_dim>::apply_current_bc(BlockVector<double> &vec,
-                                                const double t)
+ImmersedFEM<dim, immersed_dim>::apply_current_bc(BlockVector<double> &vec,
+                                                 const double         t)
 {
   compute_current_bc(t);
-  map<unsigned int, double>::iterator
-      it = par.boundary_values.begin(),
-      itend = par.boundary_values.end();
+  map<unsigned int, double>::iterator it    = par.boundary_values.begin(),
+                                      itend = par.boundary_values.end();
 
-  if(vec.size() != 0)
-    for(;it != itend; ++it)
+  if (vec.size() != 0)
+    for (; it != itend; ++it)
       vec.block(0)(it->first) = it->second;
   else
-    for(;it != itend; ++it)
+    for (; it != itend; ++it)
       constraints_f.set_inhomogeneity(it->first, it->second);
 }
 
@@ -643,7 +678,7 @@ ImmersedFEM<dim,immersed_dim>::apply_current_bc(BlockVector<double> &vec,
 
 template <int dim, int immersed_dim>
 void
-ImmersedFEM<dim,immersed_dim>::compute_current_bc(const double t)
+ImmersedFEM<dim, immersed_dim>::compute_current_bc(const double t)
 {
   par.u_g.set_time(t);
   par.u_gt.set_time(t);
@@ -658,14 +693,13 @@ ImmersedFEM<dim,immersed_dim>::compute_current_bc(const double t)
 
   vector<unsigned int> dofs(fe_f.dofs_per_cell);
   dh_f.begin_active()->get_dof_indices(dofs);
-  unsigned int id=0;
+  unsigned int id = 0;
   // Find the first pressure dof
-  if( (par.solid_is_compressible == false) &&
-      (par.fix_pressure == true) )
+  if ((par.solid_is_compressible == false) && (par.fix_pressure == true))
     {
-      while(true)
+      while (true)
         {
-          if(fe_f.system_to_component_index(id).first == dim)
+          if (fe_f.system_to_component_index(id).first == dim)
             break;
           else
             ++id;
@@ -689,80 +723,77 @@ ImmersedFEM<dim,immersed_dim>::compute_current_bc(const double t)
 // respectively.
 template <int dim, int immersed_dim>
 void
-ImmersedFEM<dim, immersed_dim>::
-create_triangulation_and_dofs ()
+ImmersedFEM<dim, immersed_dim>::create_triangulation_and_dofs()
 {
   // As specified in the documentation for the "GridIn" class
   // the triangulation corresponding to a grid needs to be
   // empty at this time.
   GridIn<dim> grid_in_f;
-  grid_in_f.attach_triangulation (tria_f);
+  grid_in_f.attach_triangulation(tria_f);
 
   {
-    std::ifstream file (par.fluid_mesh.c_str());
-    Assert (file, ExcFileNotOpen (par.fluid_mesh.c_str()));
-    grid_in_f.read_ucd (file);
+    std::ifstream file(par.fluid_mesh.c_str());
+    Assert(file, ExcFileNotOpen(par.fluid_mesh.c_str()));
+    grid_in_f.read_ucd(file);
   }
-  
+
   GridIn<immersed_dim, dim> grid_in_s;
-  grid_in_s.attach_triangulation (tria_s);
+  grid_in_s.attach_triangulation(tria_s);
 
   {
-    std::ifstream file (par.solid_mesh.c_str());
-    Assert (file, ExcFileNotOpen (par.solid_mesh.c_str()));
-    grid_in_s.read_ucd (file);
+    std::ifstream file(par.solid_mesh.c_str());
+    Assert(file, ExcFileNotOpen(par.solid_mesh.c_str()));
+    grid_in_s.read_ucd(file);
   }
 
-  std::cout << "Number of fluid refines = " << par.ref_f
-            << std::endl;
-  tria_f.refine_global (par.ref_f);
+  std::cout << "Number of fluid refines = " << par.ref_f << std::endl;
+  tria_f.refine_global(par.ref_f);
   std::cout << "Number of active cells: " << tria_f.n_active_cells()
             << std::endl;
 
-  std::cout << "Number of solid refines = " << par.ref_s
-            << std::endl;
-  tria_s.refine_global (par.ref_s);
+  std::cout << "Number of solid refines = " << par.ref_s << std::endl;
+  tria_s.refine_global(par.ref_s);
   std::cout << "Number of active cells: " << tria_s.n_active_cells()
             << std::endl;
   // Initialization of the boundary_indicators vector
   boundary_indicators = tria_f.get_boundary_ids();
-  
+
   // Distribution of the degrees of freedom.
   // Both for the solid and fluid domains, the dofs are
   // renumbered first globally and then by component.
-  dh_f.distribute_dofs (fe_f);
-  DoFRenumbering::boost::Cuthill_McKee (dh_f);
+  dh_f.distribute_dofs(fe_f);
+  DoFRenumbering::boost::Cuthill_McKee(dh_f);
 
   // Now renumber also velocity and
   // pressure wise, and store the
   // number of dofs.  This is due to the fact that
   // we are storing the information pertaining to the various
   // components of the system in block matrix.
-  std::vector<unsigned int> block_component (dim+1,0);
+  std::vector<unsigned int> block_component(dim + 1, 0);
   block_component[dim] = 1;
-  DoFRenumbering::component_wise (dh_f, block_component);
+  DoFRenumbering::component_wise(dh_f, block_component);
 
-  std::vector<unsigned int> dofs_per_block (2);
-  DoFTools::count_dofs_per_block (dh_f, dofs_per_block, block_component);
+  std::vector<unsigned int> dofs_per_block(2);
+  DoFTools::count_dofs_per_block(dh_f, dofs_per_block, block_component);
 
   // Accounting of the number of degrees of freedom for the
   // fluid domain on a block by block basis.
-  n_dofs_u = dofs_per_block[0];
-  n_dofs_p = dofs_per_block[1];
+  n_dofs_u  = dofs_per_block[0];
+  n_dofs_p  = dofs_per_block[1];
   n_dofs_up = dh_f.n_dofs();
 
   // Simply distribute dofs on the
   // solid displacement.
-  dh_s.distribute_dofs (fe_s);
-  DoFRenumbering::boost::Cuthill_McKee (dh_s);
+  dh_s.distribute_dofs(fe_s);
+  DoFRenumbering::boost::Cuthill_McKee(dh_s);
 
-  n_dofs_W = dh_s.n_dofs();
-  n_total_dofs = n_dofs_up+n_dofs_W;
+  n_dofs_W     = dh_s.n_dofs();
+  n_total_dofs = n_dofs_up + n_dofs_W;
 
-  std::cout << "dim (V_h) = " << n_dofs_u      << endl
-            << "dim (Q_h) = " << n_dofs_p      << endl
+  std::cout << "dim (V_h) = " << n_dofs_u << endl
+            << "dim (Q_h) = " << n_dofs_p << endl
             << "dim (Z_h) = " << dh_s.n_dofs() << endl
-            << "Total: "      << n_total_dofs        << endl;
+            << "Total: " << n_total_dofs << endl;
 
   vector<unsigned int> all_dofs(2);
   all_dofs[0] = n_dofs_up;
@@ -782,7 +813,7 @@ create_triangulation_and_dofs ()
   xi.reinit(all_dofs);
   newton_update.reinit(all_dofs);
   current_res.reinit(all_dofs);
-  
+
   // These vectors pertain only the fluid domain and are used
   // to enforce a zero-average constraint on the pressure
   // when using a direct solver.
@@ -790,13 +821,13 @@ create_triangulation_and_dofs ()
   unit_pressure.reinit(n_dofs_up);
 
   {
-    constraints_f.clear ();
-    constraints_s.clear ();
+    constraints_f.clear();
+    constraints_s.clear();
     // Enforce hanging node constraints.
-    DoFTools::make_hanging_node_constraints (dh_f, constraints_f);
+    DoFTools::make_hanging_node_constraints(dh_f, constraints_f);
 
     DoFTools::make_hanging_node_constraints(dh_s, constraints_s);
-    
+
     // The strategy used to solve the problem is such that
     // one must assemble the Jacobian of the residual vector
     // using zero boundary values for the velocity.
@@ -820,62 +851,60 @@ create_triangulation_and_dofs ()
   assemble_zero_mean_value_constraints();
   constraints_f.close();
   constraints_s.close();
-  
+
   ConstraintMatrix cc;
   cc.close();
-  if(fe_f.has_support_points())
+  if (fe_f.has_support_points())
     {
       VectorTools::interpolate(dh_f, par.u_0, previous_xi.block(0));
-      VectorTools::interpolate(dh_f, ComponentSelectFunction<dim>(dim, 1., dim+1),
+      VectorTools::interpolate(dh_f,
+                               ComponentSelectFunction<dim>(dim, 1., dim + 1),
                                unit_pressure);
     }
   else
     {
-      VectorTools::project(dh_f, cc, quad_f, par.u_0,
-                           previous_xi.block(0));
+      VectorTools::project(dh_f, cc, quad_f, par.u_0, previous_xi.block(0));
       // Construct unit pressure
-      VectorTools::project(dh_f, cc, quad_f,
-                           ComponentSelectFunction<dim>(dim, 1., dim+1),
+      VectorTools::project(dh_f,
+                           cc,
+                           quad_f,
+                           ComponentSelectFunction<dim>(dim, 1., dim + 1),
                            unit_pressure);
     }
 
-  if(fe_s.has_support_points())
+  if (fe_s.has_support_points())
     VectorTools::interpolate(dh_s, par.W_0, previous_xi.block(1));
   else
-    VectorTools::project(dh_s, cc, quad_s, par.W_0,
-                         previous_xi.block(1));
-  
-  mapping = new MappingQEulerian<immersed_dim, Vector<double>, dim>
-      (par.degree, dh_s, previous_xi.block(1));
+    VectorTools::project(dh_s, cc, quad_s, par.W_0, previous_xi.block(1));
+
+  mapping = new MappingQEulerian<immersed_dim, Vector<double>, dim>(
+    par.degree, dh_s, previous_xi.block(1));
 
   {
+    BlockDynamicSparsityPattern csp(2, 2);
 
-    BlockDynamicSparsityPattern csp (2,2);
+    csp.block(0, 0).reinit(n_dofs_up, n_dofs_up);
+    csp.block(0, 1).reinit(n_dofs_up, n_dofs_W);
+    csp.block(1, 0).reinit(n_dofs_W, n_dofs_up);
+    csp.block(1, 1).reinit(n_dofs_W, n_dofs_W);
 
-    csp.block(0,0).reinit (n_dofs_up, n_dofs_up);
-    csp.block(0,1).reinit (n_dofs_up, n_dofs_W );
-    csp.block(1,0).reinit (n_dofs_W , n_dofs_up);
-    csp.block(1,1).reinit (n_dofs_W , n_dofs_W );
-    
     csp.collect_sizes();
 
-    Table< 2, DoFTools::Coupling > coupling(dim+1,dim+1);
-    for(unsigned int i=0; i<dim; ++i)
+    Table<2, DoFTools::Coupling> coupling(dim + 1, dim + 1);
+    for (unsigned int i = 0; i < dim; ++i)
       {
-        coupling(i,dim) = DoFTools::always;
-        coupling(dim,i) = DoFTools::always;
-        for(unsigned int j=0; j<dim; ++j)
-          coupling(i,j) = DoFTools::always;
+        coupling(i, dim) = DoFTools::always;
+        coupling(dim, i) = DoFTools::always;
+        for (unsigned int j = 0; j < dim; ++j)
+          coupling(i, j) = DoFTools::always;
       }
     coupling(dim, dim) = DoFTools::always;
-    
-    DoFTools::make_sparsity_pattern (dh_f, coupling,
-                                     csp.block(0,0),
-                                     constraints_f,
-                                     true);
-    DoFTools::make_sparsity_pattern (dh_s, csp.block(1,1));
 
-    sparsity.copy_from (csp);
+    DoFTools::make_sparsity_pattern(
+      dh_f, coupling, csp.block(0, 0), constraints_f, true);
+    DoFTools::make_sparsity_pattern(dh_s, csp.block(1, 1));
+
+    sparsity.copy_from(csp);
     assemble_sparsity(*mapping);
   }
   JF.reinit(sparsity);
@@ -887,109 +916,109 @@ create_triangulation_and_dofs ()
 
 template <int dim, int immersed_dim>
 void
-ImmersedFEM<dim, immersed_dim>::
-assemble_sparsity (Mapping<immersed_dim, dim> &immersed_mapping) 
+ImmersedFEM<dim, immersed_dim>::assemble_sparsity(
+  Mapping<immersed_dim, dim> &immersed_mapping)
 {
   static Vector<double> tmp;
   tmp.reinit(n_dofs_up, true);
-  FEFieldFunction<dim, DoFHandler<dim>, Vector<double> >
-      up_field (dh_f, tmp);
-  
-  std::vector< typename DoFHandler<dim>::active_cell_iterator > cells;
-  std::vector< std::vector< Point< dim > > > qpoints;
-  std::vector< std::vector< unsigned int> > maps;
-  std::vector< unsigned int > dofs_f(fe_f.dofs_per_cell);
-  std::vector< unsigned int > dofs_s(fe_s.dofs_per_cell);
+  FEFieldFunction<dim, DoFHandler<dim>, Vector<double>> up_field(dh_f, tmp);
 
-  typename DoFHandler<immersed_dim,dim>::active_cell_iterator
-      cell = dh_s.begin_active(),
-      endc = dh_s.end();
+  std::vector<typename DoFHandler<dim>::active_cell_iterator> cells;
+  std::vector<std::vector<Point<dim>>>                        qpoints;
+  std::vector<std::vector<unsigned int>>                      maps;
+  std::vector<unsigned int> dofs_f(fe_f.dofs_per_cell);
+  std::vector<unsigned int> dofs_s(fe_s.dofs_per_cell);
 
-  FEValues<immersed_dim,dim> fe_v(immersed_mapping, fe_s, quad_s,
-                                  update_quadrature_points);
+  typename DoFHandler<immersed_dim, dim>::active_cell_iterator
+    cell = dh_s.begin_active(),
+    endc = dh_s.end();
+
+  FEValues<immersed_dim, dim> fe_v(immersed_mapping,
+                                   fe_s,
+                                   quad_s,
+                                   update_quadrature_points);
 
   DynamicSparsityPattern sp1(n_dofs_up, n_dofs_W);
-  DynamicSparsityPattern sp2(n_dofs_W , n_dofs_up);
-  
-  for(; cell != endc; ++cell)
+  DynamicSparsityPattern sp2(n_dofs_W, n_dofs_up);
+
+  for (; cell != endc; ++cell)
     {
       fe_v.reinit(cell);
       cell->get_dof_indices(dofs_s);
-      up_field.compute_point_locations (fe_v.get_quadrature_points(),
-                                        cells, qpoints, maps);
-      for(unsigned int c=0; c<cells.size(); ++c)
+      up_field.compute_point_locations(fe_v.get_quadrature_points(),
+                                       cells,
+                                       qpoints,
+                                       maps);
+      for (unsigned int c = 0; c < cells.size(); ++c)
         {
           cells[c]->get_dof_indices(dofs_f);
-          for(unsigned int i=0; i<dofs_f.size(); ++i)
-            for(unsigned int j=0; j<dofs_s.size(); ++j)
+          for (unsigned int i = 0; i < dofs_f.size(); ++i)
+            for (unsigned int j = 0; j < dofs_s.size(); ++j)
               {
-                sp1.add(dofs_f[i],dofs_s[j]);
-                sp2.add(dofs_s[j],dofs_f[i]);
+                sp1.add(dofs_f[i], dofs_s[j]);
+                sp2.add(dofs_s[j], dofs_f[i]);
               }
         }
     }
-  
-  sparsity.block(0,1).copy_from(sp1);
-  sparsity.block(1,0).copy_from(sp2);
+
+  sparsity.block(0, 1).copy_from(sp1);
+  sparsity.block(1, 0).copy_from(sp2);
 }
 
 
 template <int dim, int immersed_dim>
 void
-ImmersedFEM<dim, immersed_dim>::
-assemble_zero_mean_value_constraints () 
+ImmersedFEM<dim, immersed_dim>::assemble_zero_mean_value_constraints()
 {
-  typename DoFHandler<dim,dim>::active_cell_iterator
-      cell = dh_f.begin_active(),
-      endc = dh_f.end();
+  typename DoFHandler<dim, dim>::active_cell_iterator cell =
+                                                        dh_f.begin_active(),
+                                                      endc = dh_f.end();
 
   pressure_average = 0;
 
-  FEValues<dim,dim> fe_v(fe_f, quad_f,
-                         update_values |
-                         update_JxW_values);
-  
+  FEValues<dim, dim> fe_v(fe_f, quad_f, update_values | update_JxW_values);
+
   std::vector<unsigned int> dofs_f(fe_f.dofs_per_cell);
-  Vector<double> local_C(fe_f.dofs_per_cell);
-  
-  unsigned int comp_i = 0;
+  Vector<double>            local_C(fe_f.dofs_per_cell);
+
+  unsigned int           comp_i = 0;
   std::set<unsigned int> pressure_comp;
-  double area = 0;
-  
-  for(; cell != endc; ++cell)
+  double                 area = 0;
+
+  for (; cell != endc; ++cell)
     {
       local_C = 0;
       fe_v.reinit(cell);
       cell->get_dof_indices(dofs_f);
       // Compute the coefficients for
       // the integral of the pressure
-      for(unsigned int i=0; i<fe_f.dofs_per_cell; ++i)
+      for (unsigned int i = 0; i < fe_f.dofs_per_cell; ++i)
         {
           comp_i = fe_f.system_to_component_index(i).first;
-          if(comp_i == dim)
+          if (comp_i == dim)
             {
               pressure_comp.insert(dofs_f[i]);
-              for(unsigned int q=0; q<quad_f.size(); ++q)
-                local_C(i) += fe_v.shape_value(i,q)*fe_v.JxW(q);
+              for (unsigned int q = 0; q < quad_f.size(); ++q)
+                local_C(i) += fe_v.shape_value(i, q) * fe_v.JxW(q);
             }
         }
-      
-      for(unsigned int q=0; q<quad_f.size(); ++q)
+
+      for (unsigned int q = 0; q < quad_f.size(); ++q)
         area += fe_v.JxW(q);
-      
-      for(unsigned int i=0;i<fe_f.dofs_per_cell;++i)
+
+      for (unsigned int i = 0; i < fe_f.dofs_per_cell; ++i)
         pressure_average(dofs_f[i]) += local_C(i);
     }
   pressure_average /= area;
-}  
+}
 
 
 template <int dim, int immersed_dim>
 void
-ImmersedFEM<dim,immersed_dim>::residual(const double t,
-                                        BlockVector<double> &residual,
-                                        const BlockVector<double> &xit_,
-                                        const BlockVector<double> &xi_)
+ImmersedFEM<dim, immersed_dim>::residual(const double               t,
+                                         BlockVector<double>       &residual,
+                                         const BlockVector<double> &xit_,
+                                         const BlockVector<double> &xi_)
 {
   static BlockSparseMatrix<double> dummy;
   assemble_residual_template<double>(residual, dummy, xit_, xi_, 0, t);
@@ -998,52 +1027,56 @@ ImmersedFEM<dim,immersed_dim>::residual(const double t,
 
 template <int dim, int immersed_dim>
 void
-ImmersedFEM<dim,immersed_dim>::assemble_Jacobian(BlockVector<double> &residual,
-                                                 BlockSparseMatrix<double> &Jacobian,
-                                                 const BlockVector<double> &xit_,
-                                                 const BlockVector<double> &xi_,
-                                                 const double alpha,
-                                                 const double t)
+ImmersedFEM<dim, immersed_dim>::assemble_Jacobian(
+  BlockVector<double>       &residual,
+  BlockSparseMatrix<double> &Jacobian,
+  const BlockVector<double> &xit_,
+  const BlockVector<double> &xi_,
+  const double               alpha,
+  const double               t)
 {
-  assemble_residual_template<SacDouble>(residual, Jacobian,
-                                        xit_, xi_, alpha, t);
+  assemble_residual_template<SacDouble>(
+    residual, Jacobian, xit_, xi_, alpha, t);
 }
 
 template <int dim, int immersed_dim>
-int ImmersedFEM<dim,immersed_dim>::residual(const double t, 
-                                            Vector<double> &dst,
-                                            const Vector<double> &src_yy,
-                                            const Vector<double> &src_yp)
+int
+ImmersedFEM<dim, immersed_dim>::residual(const double          t,
+                                         Vector<double>       &dst,
+                                         const Vector<double> &src_yy,
+                                         const Vector<double> &src_yp)
 {
-  xi = src_yy;
+  xi  = src_yy;
   xit = src_yp;
-  
+
   residual(t, current_res, xit, xi);
   dst = current_res;
-  
+
   cout << "t = " << t << ", R: " << dst.l2_norm() << std::endl;
-  
+
   return 0;
 }
 
 template <int dim, int immersed_dim>
-int ImmersedFEM<dim,immersed_dim>::setup_jacobian_prec(const double t, 
-                                                       const Vector<double> &src_yy,
-                                                       const Vector<double> &src_yp,
-                                                       double alpha)
+int
+ImmersedFEM<dim, immersed_dim>::setup_jacobian_prec(
+  const double          t,
+  const Vector<double> &src_yy,
+  const Vector<double> &src_yp,
+  double                alpha)
 {
-  xi = src_yy;
+  xi  = src_yy;
   xit = src_yp;
   assemble_Jacobian(current_res, JF, xit, xi, alpha, t);
-  
+
   try
-  {
-    JF_inv.initialize(JF);
-  }
-  catch(...)
-  {
-    return -1;
-  }
+    {
+      JF_inv.initialize(JF);
+    }
+  catch (...)
+    {
+      return -1;
+    }
   cout << "J Assembled. " << std::endl;
   return 0;
 }
@@ -1052,42 +1085,45 @@ int ImmersedFEM<dim,immersed_dim>::setup_jacobian_prec(const double t,
 template <int dim, int immersed_dim>
 template <class Type>
 void
-ImmersedFEM<dim,immersed_dim>::assemble_residual_template(BlockVector<double> &residual,
-                                                          BlockSparseMatrix<double> &Jacobian,
-                                                          const BlockVector<double> &xit,
-                                                          const BlockVector<double> &xi,
-                                                          const double alpha,
-                                                          const double t)
+ImmersedFEM<dim, immersed_dim>::assemble_residual_template(
+  BlockVector<double>       &residual,
+  BlockSparseMatrix<double> &Jacobian,
+  const BlockVector<double> &xit,
+  const BlockVector<double> &xi,
+  const double               alpha,
+  const double               t)
 {
-  if(mapping != NULL)
+  if (mapping != NULL)
     delete mapping;
 
-  if(par.semi_implicit == true)
+  if (par.semi_implicit == true)
     {
-      if(previous_time != t)
+      if (previous_time != t)
         {
           previous_time = t;
-          previous_xi = xi;
+          previous_xi   = xi;
         }
-      mapping = new MappingQEulerian<immersed_dim, Vector<double>, dim>
-          (par.degree, dh_s, previous_xi.block(1));
+      mapping = new MappingQEulerian<immersed_dim, Vector<double>, dim>(
+        par.degree, dh_s, previous_xi.block(1));
     }
   else
-    mapping = new MappingQEulerian<immersed_dim, Vector<double>, dim>
-        (par.degree, dh_s, xi.block(1));
+    mapping =
+      new MappingQEulerian<immersed_dim, Vector<double>, dim>(par.degree,
+                                                              dh_s,
+                                                              xi.block(1));
 
   Type T;
   bool update_Jacobian = is_sacado(T);
 
   scaling = dh_f.begin_active()->diameter();
-  
-  if(update_Jacobian == true)
+
+  if (update_Jacobian == true)
     {
       Jacobian.clear();
       assemble_sparsity(*mapping);
       Jacobian.reinit(sparsity);
     }
-  
+
   // Initialization of the residual.
   residual = 0;
 
@@ -1108,15 +1144,14 @@ ImmersedFEM<dim,immersed_dim>::assemble_residual_template(BlockVector<double> &r
   unsigned int n_local_dofs = fe_f.dofs_per_cell + fe_s.dofs_per_cell;
 
   // Storage for the local dofs in the fluid and in the solid, respectively.
-  std::vector< unsigned int > dofs_f(fe_f.dofs_per_cell);
-  std::vector< unsigned int > dofs_s(fe_s.dofs_per_cell);
+  std::vector<unsigned int> dofs_f(fe_f.dofs_per_cell);
+  std::vector<unsigned int> dofs_s(fe_s.dofs_per_cell);
 
   // FEValues for the fluid.
-  FEValues<dim> fe_f_v(fe_f, quad_f,
-                       update_values |
-                       update_gradients |
-                       update_JxW_values |
-                       update_quadrature_points);
+  FEValues<dim> fe_f_v(fe_f,
+                       quad_f,
+                       update_values | update_gradients | update_JxW_values |
+                         update_quadrature_points);
 
   // Number of quadrature points on fluid and solid cells, respectively.
   const unsigned int nqpf = quad_f.size();
@@ -1126,14 +1161,14 @@ ImmersedFEM<dim,immersed_dim>::assemble_residual_template(BlockVector<double> &r
   // n_local_dofs.
   std::vector<Type> local_res(n_local_dofs);
   std::vector<Type> local_res_extra(n_local_dofs);
-  
-  std::vector<Vector<double> > local_force(nqpf, Vector<double>(dim+1));
 
-  Vector<double> local_res_double(fe_f.dofs_per_cell);
-  Vector<double> local_res_double_s(fe_s.dofs_per_cell);
+  std::vector<Vector<double>> local_force(nqpf, Vector<double>(dim + 1));
+
+  Vector<double>     local_res_double(fe_f.dofs_per_cell);
+  Vector<double>     local_res_double_s(fe_s.dofs_per_cell);
   FullMatrix<double> local_jac_double(fe_f.dofs_per_cell, fe_f.dofs_per_cell);
   FullMatrix<double> local_jac_double_s(fe_s.dofs_per_cell, fe_s.dofs_per_cell);
-  
+
   // Local degrees of freedom with sacado.
   // -------------------------------------
   // Since we want to solve a system of equations of the form
@@ -1155,16 +1190,16 @@ ImmersedFEM<dim,immersed_dim>::assemble_residual_template(BlockVector<double> &r
   // * The subsequent fe_s.dofs_per_cell elements of local_x
   //   contain the elements of xi corresponding to the
   //   current fluid cell.
-  std::vector<Type> local_x(2*n_local_dofs);
+  std::vector<Type> local_x(2 * n_local_dofs);
 
   // Definition of the local dependent variables for the fluid.
-  std::vector<std::vector<Type> > local_ut(nqpf, std::vector<Type>(dim));
-  std::vector<std::vector<Type> > local_u(nqpf, std::vector<Type>(dim));
-  std::vector<Type> local_p(nqpf);
-  std::vector<Table<2,Type> > local_grad_u(nqpf, Table<2,Type>(dim,dim));
+  std::vector<std::vector<Type>> local_ut(nqpf, std::vector<Type>(dim));
+  std::vector<std::vector<Type>> local_u(nqpf, std::vector<Type>(dim));
+  std::vector<Type>              local_p(nqpf);
+  std::vector<Table<2, Type>>    local_grad_u(nqpf, Table<2, Type>(dim, dim));
 
   unsigned int comp_i = 0;
-  
+
   // ------------------------------------------------------------
   // OPERATORS DEFINED OVER THE ENTIRE DOMAIN: BEGIN
   // ------------------------------------------------------------
@@ -1174,59 +1209,57 @@ ImmersedFEM<dim,immersed_dim>::assemble_residual_template(BlockVector<double> &r
   // problem.  As such, the contributions are to the equation in
   // V' and to the equation in Q'.
   // ============================================================
-  
+
   // These iterators point to the first and last active cell of
   // the fluid domain.
-  typename DoFHandler<dim>::active_cell_iterator
-      cell = dh_f.begin_active(),
-      endc = dh_f.end();
+  typename DoFHandler<dim>::active_cell_iterator cell = dh_f.begin_active(),
+                                                 endc = dh_f.end();
 
   // Cycle over the cells of the fluid domain.
-  for(; cell != endc; ++cell)
+  for (; cell != endc; ++cell)
     {
       cell->get_dof_indices(dofs_f);
       fe_f_v.reinit(cell);
-      
+
       par.force.vector_value_list(fe_f_v.get_quadrature_points(), local_force);
 
-      localize(local_x, xit.block(0), xi.block(0),
-               0, n_local_dofs, dofs_f);
+      localize(local_x, xit.block(0), xi.block(0), 0, n_local_dofs, dofs_f);
 
-      localize_fields(local_ut, local_u, local_grad_u, local_p,
-                      fe_f_v, local_x);
-      
+      localize_fields(
+        local_ut, local_u, local_grad_u, local_p, fe_f_v, local_x);
+
       // Initialization of the container local_res for the current cell.
       set_to_zero(local_res);
-      for(unsigned int i=0; i<fe_f.dofs_per_cell;++i)
+      for (unsigned int i = 0; i < fe_f.dofs_per_cell; ++i)
         {
           comp_i = fe_f.system_to_component_index(i).first;
-          for(unsigned int q=0; q< nqpf; ++q)
+          for (unsigned int q = 0; q < nqpf; ++q)
             // ------------------------------------
             // Contribution to the equation in V'.
             // ------------------------------------
-            if(comp_i < dim)
+            if (comp_i < dim)
               {
                 local_res[i] +=
-                    (
-                      // rho (ut - b).v
-                      par.rho_f*(local_ut[q][comp_i]-local_force[q](comp_i))
-                    *fe_f_v.shape_value(i,q)
+                  (
+                    // rho (ut - b).v
+                    par.rho_f * (local_ut[q][comp_i] - local_force[q](comp_i)) *
+                      fe_f_v.shape_value(i, q)
                     // - p div v
-                    - local_p[q]*fe_f_v.shape_grad(i,q)[comp_i]
-                    )*fe_f_v.JxW(q);
-                for(unsigned int d=0; d<dim; ++d)
+                    - local_p[q] * fe_f_v.shape_grad(i, q)[comp_i]) *
+                  fe_f_v.JxW(q);
+                for (unsigned int d = 0; d < dim; ++d)
                   {
                     local_res[i] +=
-                        (
-                          // T_{f} . grad v; T_{f} = 2 \eta (1/2) (L + L^{T})
-                          par.eta_f*
-                          (local_grad_u[q](comp_i,d) + local_grad_u[q](d,comp_i))*
-                        fe_f_v.shape_grad(i,q)[d]
-                        + ( par.rho_f * local_grad_u[q](comp_i,d)*
-                        local_u[q][d]  *	       // rho (u. nabla u) . v
-                        fe_f_v.shape_value(i,q)
-                        )
-                        )*fe_f_v.JxW(q);
+                      (
+                        // T_{f} . grad v; T_{f} = 2 \eta (1/2) (L + L^{T})
+                        par.eta_f *
+                          (local_grad_u[q](comp_i, d) +
+                           local_grad_u[q](d, comp_i)) *
+                          fe_f_v.shape_grad(i, q)[d] +
+                        (par.rho_f * local_grad_u[q](comp_i, d) *
+                         local_u[q][d] * // rho (u. nabla u) . v
+                         fe_f_v.shape_value(i, q))) *
+                      fe_f_v.JxW(q);
                   }
               }
             else
@@ -1234,22 +1267,17 @@ ImmersedFEM<dim,immersed_dim>::assemble_residual_template(BlockVector<double> &r
               // Contribution to the equation in Q'.
               // ------------------------------------
               {
-                for(unsigned int d=0; d<dim;++d)
+                for (unsigned int d = 0; d < dim; ++d)
                   // - q div u
-                  local_res[i] +=
-                      -local_grad_u[q](d,d)*
-                      fe_f_v.shape_value(i,q)*
-                      fe_f_v.JxW(q);
+                  local_res[i] += -local_grad_u[q](d, d) *
+                                  fe_f_v.shape_value(i, q) * fe_f_v.JxW(q);
               }
-
         }
       // Now the contribution to the residual due to the current cell
       // is assembled into the global system's residual.
       apply_constraints(local_res, local_x, dofs_f);
-      distribute(residual.block(0),
-                 JF.block(0,0),
-                 local_res,
-                 dofs_f, 0, alpha);
+      distribute(
+        residual.block(0), JF.block(0, 0), local_res, dofs_f, 0, alpha);
     }
   // ------------------------------------------------------------
   // OPERATORS DEFINED OVER ENTIRE: END
@@ -1281,15 +1309,15 @@ ImmersedFEM<dim,immersed_dim>::assemble_residual_template(BlockVector<double> &r
   // needed to characterize the fluid-solid interaction.
 
   // This is a field containing the values of velocity and pressure.
-  FEFieldFunction<dim, DoFHandler<dim>, Vector<double> >
-      up_field (dh_f, xi.block(0));
+  FEFieldFunction<dim, DoFHandler<dim>, Vector<double>> up_field(dh_f,
+                                                                 xi.block(0));
 
   // Containers needed to store the information pertaining to the interaction
   // of the current solid cell with the corresponding set of fluid cells that
   // happen to contain the quadrature points of the solid cell in question.
-  std::vector< typename DoFHandler<dim>::active_cell_iterator > fluid_cells;
-  std::vector< std::vector< Point< dim > > > fluid_qpoints;
-  std::vector< std::vector< unsigned int> > fluid_maps;
+  std::vector<typename DoFHandler<dim>::active_cell_iterator> fluid_cells;
+  std::vector<std::vector<Point<dim>>>                        fluid_qpoints;
+  std::vector<std::vector<unsigned int>>                      fluid_maps;
 
   // Local storage of the
   // Wt: velocity in the solid
@@ -1299,37 +1327,38 @@ ImmersedFEM<dim,immersed_dim>::assemble_residual_template(BlockVector<double> &r
   // F_inv: inverse of the deformation gradient
   // F_dot: material time derivative of the deformation gradient.
   // J: Jacobian of the deformation gradient
-  std::vector<std::vector<Type> > local_Wt(nqps, std::vector<Type>(dim));
-  std::vector<std::vector<Type> > local_W(nqps, std::vector<Type>(dim));
-  std::vector<Type> local_div_Wt(nqps);
-  std::vector<Table<2,Type> > local_F(nqps, Table<2,Type>(dim,dim));
-  std::vector<Table<2,Type> > local_F_inv(nqps, Table<2,Type>(dim,dim));
-  std::vector<Table<2,Type> > local_F_dot(nqps, Table<2,Type>(dim,dim));
-  std::vector<Type> local_J(nqps);
+  std::vector<std::vector<Type>> local_Wt(nqps, std::vector<Type>(dim));
+  std::vector<std::vector<Type>> local_W(nqps, std::vector<Type>(dim));
+  std::vector<Type>              local_div_Wt(nqps);
+  std::vector<Table<2, Type>>    local_F(nqps, Table<2, Type>(dim, dim));
+  std::vector<Table<2, Type>>    local_F_inv(nqps, Table<2, Type>(dim, dim));
+  std::vector<Table<2, Type>>    local_F_dot(nqps, Table<2, Type>(dim, dim));
+  std::vector<Type>              local_J(nqps);
 
   // This information is used in finding what fluid cell contain the solid
   // domain at the current time.
-  FEValues<immersed_dim,dim> fe_v_s_mapped(*mapping, fe_s, quad_s,
-                                           update_quadrature_points);
+  FEValues<immersed_dim, dim> fe_v_s_mapped(*mapping,
+                                            fe_s,
+                                            quad_s,
+                                            update_quadrature_points);
 
   // FEValues needed to carry out integrations over the solid domain.
-  FEValues<immersed_dim,dim> fe_v_s(fe_s, quad_s,
-                                    update_quadrature_points |
-                                    update_values |
-                                    update_gradients |
-                                    update_JxW_values);
+  FEValues<immersed_dim, dim> fe_v_s(fe_s,
+                                     quad_s,
+                                     update_quadrature_points | update_values |
+                                       update_gradients | update_JxW_values);
 
-  
+
   // Iterators pointing to the beginning and end cells of the active
   // triangulation for the solid domain.
-  typename DoFHandler<immersed_dim,dim>::active_cell_iterator
-      cell_s = dh_s.begin_active(),
-      endc_s = dh_s.end();
+  typename DoFHandler<immersed_dim, dim>::active_cell_iterator
+    cell_s = dh_s.begin_active(),
+    endc_s = dh_s.end();
 
   // -----------------------------------------------
   // Cycle over the cells of the solid domain: BEGIN
   // -----------------------------------------------
-  for(; cell_s != endc_s; ++cell_s)
+  for (; cell_s != endc_s; ++cell_s)
     {
       fe_v_s_mapped.reinit(cell_s);
       fe_v_s.reinit(cell_s);
@@ -1337,12 +1366,15 @@ ImmersedFEM<dim,immersed_dim>::assemble_residual_template(BlockVector<double> &r
 
       // Localization of the current independent variables
       // pertaining to the solid.
-      localize(local_x, xit.block(1), xi.block(1),
-               fe_f.dofs_per_cell,		  // This is the inner
+      localize(local_x,
+               xit.block(1),
+               xi.block(1),
+               fe_f.dofs_per_cell, // This is the inner
                // offset, NOT the
                // dimension of the
                // vector
-               n_local_dofs, dofs_s);
+               n_local_dofs,
+               dofs_s);
 
       // Construction of the values at the quadrature points
       // of the current solid cell of the dependent
@@ -1350,23 +1382,31 @@ ImmersedFEM<dim,immersed_dim>::assemble_residual_template(BlockVector<double> &r
       // solid, namely,
       // Wt, W, F, Ft,
       // Finv, J.
-      localize_fields(local_Wt, local_W, local_F, local_F_dot,
-                      local_F_inv, local_J, fe_v_s, local_x);
-      
+      localize_fields(local_Wt,
+                      local_W,
+                      local_F,
+                      local_F_dot,
+                      local_F_inv,
+                      local_J,
+                      fe_v_s,
+                      local_x);
+
       // Coupling between fluid and solid.
       // Identification of the fluid cells containing the
       // quadrature points on the current solid cell.
-      up_field.compute_point_locations (fe_v_s_mapped.get_quadrature_points(),
-                                        fluid_cells, fluid_qpoints, fluid_maps);
+      up_field.compute_point_locations(fe_v_s_mapped.get_quadrature_points(),
+                                       fluid_cells,
+                                       fluid_qpoints,
+                                       fluid_maps);
 
       local_force.resize(nqps);
       par.force.vector_value_list(fe_v_s_mapped.get_quadrature_points(),
                                   local_force);
-      
-      
+
+
       // Cycle over all of the fluid cells that happen to contain some of the
       // the quadrature points of the current solid cell.
-      for(unsigned int c=0; c<fluid_cells.size(); ++c)
+      for (unsigned int c = 0; c < fluid_cells.size(); ++c)
         {
           fluid_cells[c]->get_dof_indices(dofs_f);
 
@@ -1374,10 +1414,10 @@ ImmersedFEM<dim,immersed_dim>::assemble_residual_template(BlockVector<double> &r
           // fluid
           Quadrature<dim> local_quad(fluid_qpoints[c]);
 
-          FEValues<dim> local_fe_f_v(fe_f, local_quad,
-                                     update_values |
-                                     update_gradients |
-                                     update_JxW_values);
+          FEValues<dim> local_fe_f_v(fe_f,
+                                     local_quad,
+                                     update_values | update_gradients |
+                                       update_JxW_values);
           local_fe_f_v.reinit(fluid_cells[c]);
 
 
@@ -1387,15 +1427,14 @@ ImmersedFEM<dim,immersed_dim>::assemble_residual_template(BlockVector<double> &r
           // fluid, namely,
           // u, ut, grad_u, p.
           local_u.resize(local_quad.size(), std::vector<Type>(dim));
-          local_ut.resize(local_quad.size(),std::vector<Type>(dim));
-          local_grad_u.resize(local_quad.size(), Table<2,Type>(dim,dim));
+          local_ut.resize(local_quad.size(), std::vector<Type>(dim));
+          local_grad_u.resize(local_quad.size(), Table<2, Type>(dim, dim));
           local_p.resize(local_quad.size());
 
-          localize(local_x, xit.block(0), xi.block(0), 0,
-                   n_local_dofs, dofs_f);
+          localize(local_x, xit.block(0), xi.block(0), 0, n_local_dofs, dofs_f);
 
-          localize_fields(local_ut, local_u, local_grad_u, local_p,
-                          local_fe_f_v, local_x);
+          localize_fields(
+            local_ut, local_u, local_grad_u, local_p, local_fe_f_v, local_x);
 
           // ============================================================
           // Equation in V': Here we assemble all of the terms in the
@@ -1430,112 +1469,104 @@ ImmersedFEM<dim,immersed_dim>::assemble_residual_template(BlockVector<double> &r
           // Equation in V', Equation in Q'
           // begin cycle over fluid dofs
           // ****************************************************
-          for(unsigned int i=0; i<fe_f.dofs_per_cell;++i)
+          for (unsigned int i = 0; i < fe_f.dofs_per_cell; ++i)
             {
               comp_i = fe_f.system_to_component_index(i).first;
 
-              if(comp_i < dim) // Equation in V'
-                for(unsigned int q=0; q<local_quad.size(); ++q)
+              if (comp_i < dim) // Equation in V'
+                for (unsigned int q = 0; q < local_quad.size(); ++q)
                   {
                     // Quadrature point on the *mapped* solid (Bt)
                     unsigned int &qs = fluid_maps[c][q];
 
-                    // If the mass density over B is different from that of the fluid,
-                    // then assemble the appropriate terms.
-                    if(  (par.same_density == false)
-                         || (par.solid_is_compressible == true) )
+                    // If the mass density over B is different from that of the
+                    // fluid, then assemble the appropriate terms.
+                    if ((par.same_density == false) ||
+                        (par.solid_is_compressible == true))
                       {
                         local_res[i] += // (rho_s-J*rho_f) (ut - b) . v
-                            (par.rho_s-local_J[qs]*par.rho_f)*
-                            (local_ut[q][comp_i] - local_force[qs](comp_i))*
-                            local_fe_f_v.shape_value(i,q)*
-                            fe_v_s.JxW(qs);
+                          (par.rho_s - local_J[qs] * par.rho_f) *
+                          (local_ut[q][comp_i] - local_force[qs](comp_i)) *
+                          local_fe_f_v.shape_value(i, q) * fe_v_s.JxW(qs);
 
-                        for(unsigned int d=0; d<dim; ++d) // Convected term.
+                        for (unsigned int d = 0; d < dim;
+                             ++d) // Convected term.
                           local_res[i] +=
-                              // Solid
-                              ( (par.rho_s*
-                                 local_grad_u[q](comp_i,d)*
+                            // Solid
+                            ((par.rho_s * local_grad_u[q](comp_i, d) *
                                 local_Wt[qs][d]
-                                // Fluid
-                                -local_J[qs]*par.rho_f*
-                                local_grad_u[q](comp_i,d)*
-                              local_u[q][d])*
-                              // Test
-                              // function
-                              local_fe_f_v.shape_value(i,q)*
-                              fe_v_s.JxW(qs) );
+                              // Fluid
+                              - local_J[qs] * par.rho_f *
+                                  local_grad_u[q](comp_i, d) * local_u[q][d]) *
+                             // Test
+                             // function
+                             local_fe_f_v.shape_value(i, q) * fe_v_s.JxW(qs));
                       }
 
                     // If compressible, delete the contribution of the pressure
                     // over B
-                    if(par.solid_is_compressible == true)
+                    if (par.solid_is_compressible == true)
                       local_res[i] += // J p div v
-                          local_J[qs]*
-                          local_p[q]*
-                          local_fe_f_v.shape_grad(i,q)[comp_i]*
-                          fe_v_s.JxW(qs);
+                        local_J[qs] * local_p[q] *
+                        local_fe_f_v.shape_grad(i, q)[comp_i] * fe_v_s.JxW(qs);
 
                     // P is the contribution to the first Piola stress of the
                     // elastic part of the behavior.
-                    Table<2,Type>  P = piola(local_F[qs]);
+                    Table<2, Type> P = piola(local_F[qs]);
 
                     // Contribution due to the elastic component
                     // of the stress response function in the solid.
-                    for(unsigned int l=0; l<dim; ++l )
-                      for(unsigned int m=0; m<dim; ++m )
+                    for (unsigned int l = 0; l < dim; ++l)
+                      for (unsigned int m = 0; m < dim; ++m)
                         local_res[i] += // P F^{T} . grad_x v
-                            P(comp_i,l)*
-                            local_F[qs](m,l)*
-                            local_fe_f_v.shape_grad(i,q)[m]*
-                            fe_v_s.JxW(qs);
+                          P(comp_i, l) * local_F[qs](m, l) *
+                          local_fe_f_v.shape_grad(i, q)[m] * fe_v_s.JxW(qs);
 
                     // Contribution due to the viscous component
                     // of the stress response function in the solid.
-                    // Note: if the viscosity of the solid is equal to that of the fluid
+                    // Note: if the viscosity of the solid is equal to that of
+                    // the fluid
                     //       this contribution has already been assembled.
-                    if(par.same_viscosity == false)
-                      for(unsigned int d=0; d<dim; ++d)
+                    if (par.same_viscosity == false)
+                      for (unsigned int d = 0; d < dim; ++d)
                         local_res[i] += // J (eta_s - eta_f) T_f . grad_x v
-                            local_J[qs]*
-                            (par.eta_s-par.eta_f)*
-                            (local_grad_u[q](comp_i,d)+local_grad_u[q](d,comp_i))*
-                            local_fe_f_v.shape_grad(i,q)[d]*
-                            fe_v_s.JxW(qs);
+                          local_J[qs] * (par.eta_s - par.eta_f) *
+                          (local_grad_u[q](comp_i, d) +
+                           local_grad_u[q](d, comp_i)) *
+                          local_fe_f_v.shape_grad(i, q)[d] * fe_v_s.JxW(qs);
                   }
               else // Equation in Q'
                 {
-                  if(par.solid_is_compressible) // Only when the solid is compressible
+                  if (par.solid_is_compressible) // Only when the solid is
+                                                 // compressible
                     {
-                      for(unsigned int q=0; q<local_quad.size(); ++q)
+                      for (unsigned int q = 0; q < local_quad.size(); ++q)
                         {
                           // Quadrature point on the *mapped* solid (Bt)
                           unsigned int &qs = fluid_maps[c][q];
 
-                          for(unsigned int d=0; d<dim;++d)
-                            // First "subtract" the contribution due to div u over B
+                          for (unsigned int d = 0; d < dim; ++d)
+                            // First "subtract" the contribution due to div u
+                            // over B
                             local_res[i] += // + q div u
-                                local_J[qs]*
-                                local_grad_u[q](d,d)*
-                                local_fe_f_v.shape_value(i,q)*
-                                fe_v_s.JxW(qs);
+                              local_J[qs] * local_grad_u[q](d, d) *
+                              local_fe_f_v.shape_value(i, q) * fe_v_s.JxW(qs);
 
                           // Second add penalty on the pressure over B
                           Type ps = 0;
-                          if( par.pressure_constant != 0 )
+                          if (par.pressure_constant != 0)
                             {
-
-                              // P is the contribution to the first Piola stress of the
-                              // elastic part of the behavior.
-                              Table<2,Type>  P = piola(local_F[qs]);
-                              Type TraceTs = 0;
-                              for(unsigned int d=0; d<dim; ++d)
+                              // P is the contribution to the first Piola stress
+                              // of the elastic part of the behavior.
+                              Table<2, Type> P       = piola(local_F[qs]);
+                              Type           TraceTs = 0;
+                              for (unsigned int d = 0; d < dim; ++d)
                                 {
-                                  TraceTs += 2*par.eta_s*
-                                      local_grad_u[q](d,d);
+                                  TraceTs +=
+                                    2 * par.eta_s * local_grad_u[q](d, d);
 
-                                  for(unsigned int e=0; e<dim; ++e)
-                                    ps += P(d,e)*local_F[qs](d,e);
+                                  for (unsigned int e = 0; e < dim; ++e)
+                                    ps += P(d, e) * local_F[qs](d, e);
                                 }
                               ps /= local_J[qs];
                               ps += TraceTs;
@@ -1543,10 +1574,9 @@ ImmersedFEM<dim,immersed_dim>::assemble_residual_template(BlockVector<double> &r
                             }
 
                           local_res[i] += // + q (p-c*ps)
-                              -local_J[qs]*
-                              (local_p[q] - ps*par.pressure_constant)*
-                              local_fe_f_v.shape_value(i,q)*
-                              fe_v_s.JxW(qs);
+                            -local_J[qs] *
+                            (local_p[q] - ps * par.pressure_constant) *
+                            local_fe_f_v.shape_value(i, q) * fe_v_s.JxW(qs);
                         }
                     }
                 }
@@ -1557,8 +1587,7 @@ ImmersedFEM<dim,immersed_dim>::assemble_residual_template(BlockVector<double> &r
           // add to global residual
           // ****************************************************
           apply_constraints(local_res, local_x, dofs_f);
-          distribute(residual, JF, local_res,
-                     dofs_f, dofs_s, alpha);
+          distribute(residual, JF, local_res, dofs_f, dofs_s, alpha);
           // ****************************************************
           // Equation in V': COMPLETED
           // Equation in Q': COMPLETED
@@ -1577,15 +1606,15 @@ ImmersedFEM<dim,immersed_dim>::assemble_residual_template(BlockVector<double> &r
           // Equation in Y'
           // begin cycle over solid dofs
           // ****************************************************
-          for(unsigned int i=0; i<fe_s.dofs_per_cell;++i)
+          for (unsigned int i = 0; i < fe_s.dofs_per_cell; ++i)
             {
-              unsigned int wi=i+fe_f.dofs_per_cell;
-              comp_i = fe_s.system_to_component_index(i).first;
-              for(unsigned int q=0; q<local_quad.size(); ++q)
+              unsigned int wi = i + fe_f.dofs_per_cell;
+              comp_i          = fe_s.system_to_component_index(i).first;
+              for (unsigned int q = 0; q < local_quad.size(); ++q)
                 {
                   unsigned int &qs = fluid_maps[c][q];
                   /*
-// ADDED FROM HERE		  
+// ADDED FROM HERE
                // Compute the
                // Piola stress
                // associated with
@@ -1615,11 +1644,9 @@ ImmersedFEM<dim,immersed_dim>::assemble_residual_template(BlockVector<double> &r
                fe_v_s.JxW(qs);
 // TO HERE
 */
-                  local_res[wi] +=  // - rhos u . y
-                      -par.rho_s*
-                      local_u[q][comp_i]*
-                      fe_v_s.shape_value(i,qs)*
-                      fe_v_s.JxW(qs);
+                  local_res[wi] += // - rhos u . y
+                    -par.rho_s * local_u[q][comp_i] *
+                    fe_v_s.shape_value(i, qs) * fe_v_s.JxW(qs);
 
                   // 		  if(par.semi_implicit == false)
                   // 		    for(unsigned int j = 0; j<dim; ++j)
@@ -1643,8 +1670,9 @@ ImmersedFEM<dim,immersed_dim>::assemble_residual_template(BlockVector<double> &r
           // 	  if(update_Jacobian && (par.semi_implicit == false) )
           // 	    {
           // 	      const std::vector<SacDouble> *lres =
-          // 		reinterpret_cast<const std::vector<SacDouble>*>(&local_res_extra);
-          // 	      distribute_extra(JF, *lres, dofs_s, alpha);
+          // 		reinterpret_cast<const
+          // std::vector<SacDouble>*>(&local_res_extra); distribute_extra(JF,
+          // *lres, dofs_s, alpha);
           // 	    }
           // ****************************************************
           // Equation in V': COMPLETED
@@ -1652,23 +1680,23 @@ ImmersedFEM<dim,immersed_dim>::assemble_residual_template(BlockVector<double> &r
           // Equation in Y': COMPLETED
           // ****************************************************
         }
-      
+
       // ------------------------------------------------------------
       // Equation in Y': Here we assemble all of the terms in the
       //                 equation in Y' that involve w_dot.
       // As always, we start by initializing the contribution to the
       // local residual.
       set_to_zero(local_res);
-      
+
       // begin cycle over solid dofs
-      for(unsigned int i=0; i<fe_s.dofs_per_cell; ++i)
+      for (unsigned int i = 0; i < fe_s.dofs_per_cell; ++i)
         {
-          comp_i = fe_s.system_to_component_index(i).first;
-          unsigned int wi = i+fe_f.dofs_per_cell;
-          for(unsigned int qs=0; qs<nqps; ++qs)
+          comp_i          = fe_s.system_to_component_index(i).first;
+          unsigned int wi = i + fe_f.dofs_per_cell;
+          for (unsigned int qs = 0; qs < nqps; ++qs)
             {
               /*
-// ADDED FROM HERE		  
+// ADDED FROM HERE
                // Compute the
                // Piola stress
                // associated with
@@ -1696,43 +1724,44 @@ ImmersedFEM<dim,immersed_dim>::assemble_residual_template(BlockVector<double> &r
 // TO HERE
 */
               local_res[wi] += // rho_s Wt . Y
-                  par.rho_s*
-                  local_Wt[qs][comp_i]*
-                  fe_v_s.shape_value(i,qs)*
-                  fe_v_s.JxW(qs);
-
+                par.rho_s * local_Wt[qs][comp_i] * fe_v_s.shape_value(i, qs) *
+                fe_v_s.JxW(qs);
             }
         }
       // As always, now assemble the contribution just computed into the
       // global residual.
-      distribute(residual.block(1), JF.block(1,1),
-                 local_res, dofs_s, fe_f.dofs_per_cell, alpha);
-      
+      distribute(residual.block(1),
+                 JF.block(1, 1),
+                 local_res,
+                 dofs_s,
+                 fe_f.dofs_per_cell,
+                 alpha);
+
     } // Cycle over the cells of the solid domain: END
 
   // ------------------------------------------------------------
   // OPERATORS DEFINED OVER THE IMMERSED DOMAIN: END
   // ------------------------------------------------------------
-
 }
 
 
 template <int dim, int immersed_dim>
-template<class Type>
+template <class Type>
 void
-ImmersedFEM<dim, immersed_dim>::localize_fields(std::vector<std::vector<Type> >&local_ut,
-                                                std::vector<std::vector<Type> >&local_u,
-                                                std::vector<Table<2,Type> >&local_grad_u,
-                                                std::vector<Type >&local_p,
-                                                const FEValues<dim> &fe_f_v,
-                                                const std::vector<Type> &local_x) const
+ImmersedFEM<dim, immersed_dim>::localize_fields(
+  std::vector<std::vector<Type>> &local_ut,
+  std::vector<std::vector<Type>> &local_u,
+  std::vector<Table<2, Type>>    &local_grad_u,
+  std::vector<Type>              &local_p,
+  const FEValues<dim>            &fe_f_v,
+  const std::vector<Type>        &local_x) const
 {
   set_to_zero(local_ut);
   set_to_zero(local_u);
   set_to_zero(local_grad_u);
   set_to_zero(local_p);
 
-  const unsigned int n_local_dofs = fe_f.dofs_per_cell+fe_s.dofs_per_cell;
+  const unsigned int n_local_dofs = fe_f.dofs_per_cell + fe_s.dofs_per_cell;
 
   const Quadrature<dim> &quad = fe_f_v.get_quadrature();
   // Definition of the dependent
@@ -1741,41 +1770,42 @@ ImmersedFEM<dim, immersed_dim>::localize_fields(std::vector<std::vector<Type> >&
   // independent variables
   // local_xin1.
   unsigned int comp_i = 0;
-  for(unsigned int i=0; i<fe_f.dofs_per_cell; ++i)
+  for (unsigned int i = 0; i < fe_f.dofs_per_cell; ++i)
     {
       comp_i = fe_f.system_to_component_index(i).first;
-      if(comp_i < dim)
-        for(unsigned int q=0; q<quad.size(); ++q)
+      if (comp_i < dim)
+        for (unsigned int q = 0; q < quad.size(); ++q)
           {
-            local_ut[q][comp_i] += local_x[i]*fe_f_v.shape_value(i,q);
-            local_u[q][comp_i] += local_x[i+n_local_dofs]*fe_f_v.shape_value(i,q);
+            local_ut[q][comp_i] += local_x[i] * fe_f_v.shape_value(i, q);
+            local_u[q][comp_i] +=
+              local_x[i + n_local_dofs] * fe_f_v.shape_value(i, q);
 
-            for(unsigned int j=0; j<dim;++j)
-              local_grad_u[q](comp_i,j) +=
-                  fe_f_v.shape_grad(i,q)[j]*local_x[i+n_local_dofs];
+            for (unsigned int j = 0; j < dim; ++j)
+              local_grad_u[q](comp_i, j) +=
+                fe_f_v.shape_grad(i, q)[j] * local_x[i + n_local_dofs];
           }
       else
         {
-          for(unsigned int q=0; q<quad.size(); ++q)
-            local_p[q] += fe_f_v.shape_value(i,q)*local_x[i+n_local_dofs];
+          for (unsigned int q = 0; q < quad.size(); ++q)
+            local_p[q] += fe_f_v.shape_value(i, q) * local_x[i + n_local_dofs];
         }
     }
 }
 
 
 template <int dim, int immersed_dim>
-template<class Type>
+template <class Type>
 void
-ImmersedFEM<dim, immersed_dim>::localize_fields(std::vector<std::vector<Type> >&local_Wt,
-                                                std::vector<std::vector<Type> >&local_W,
-                                                std::vector<Table<2,Type> >&local_F,
-                                                std::vector<Table<2,Type> >&local_F_dot,
-                                                std::vector<Table<2,Type> >&local_F_inv,
-                                                std::vector<Type>&local_J,
-                                                const FEValues<immersed_dim,dim> &fe_v_s,
-                                                const std::vector<Type> &local_x) const
+ImmersedFEM<dim, immersed_dim>::localize_fields(
+  std::vector<std::vector<Type>>    &local_Wt,
+  std::vector<std::vector<Type>>    &local_W,
+  std::vector<Table<2, Type>>       &local_F,
+  std::vector<Table<2, Type>>       &local_F_dot,
+  std::vector<Table<2, Type>>       &local_F_inv,
+  std::vector<Type>                 &local_J,
+  const FEValues<immersed_dim, dim> &fe_v_s,
+  const std::vector<Type>           &local_x) const
 {
-  
   // Initialization of local_Wt, local_W, local_F
   set_to_zero(local_Wt);
   set_to_zero(local_W);
@@ -1783,50 +1813,51 @@ ImmersedFEM<dim, immersed_dim>::localize_fields(std::vector<std::vector<Type> >&
   set_to_zero(local_F_dot);
   set_to_zero(local_F_inv);
   set_to_zero(local_J);
-  
-  const unsigned int n_local_dofs = fe_f.dofs_per_cell+fe_s.dofs_per_cell;
+
+  const unsigned int n_local_dofs = fe_f.dofs_per_cell + fe_s.dofs_per_cell;
 
   const Quadrature<dim> &quad = fe_v_s.get_quadrature();
   // Definition of the dependent variables local_u and local_p
   // as a function of the the
   // independent variables
   // local_xin1.
-  unsigned int comp_i=0;
-  
-  for(unsigned int q=0; q<quad.size(); ++q)
+  unsigned int comp_i = 0;
+
+  for (unsigned int q = 0; q < quad.size(); ++q)
     {
-      for(unsigned int i=0; i<fe_s.dofs_per_cell; ++i)
+      for (unsigned int i = 0; i < fe_s.dofs_per_cell; ++i)
         {
-          comp_i = fe_s.system_to_component_index(i).first;
-          unsigned int wi=i+fe_f.dofs_per_cell;
+          comp_i          = fe_s.system_to_component_index(i).first;
+          unsigned int wi = i + fe_f.dofs_per_cell;
 
-          local_Wt[q][comp_i] += local_x[wi]*fe_v_s.shape_value(i,q);
-          local_W[q][comp_i] += local_x[wi+n_local_dofs]*fe_v_s.shape_value(i,q);
+          local_Wt[q][comp_i] += local_x[wi] * fe_v_s.shape_value(i, q);
+          local_W[q][comp_i] +=
+            local_x[wi + n_local_dofs] * fe_v_s.shape_value(i, q);
 
-          for(unsigned int j=0; j<dim;++j)
+          for (unsigned int j = 0; j < dim; ++j)
             {
-              local_F[q](comp_i,j) +=
-                  fe_v_s.shape_grad(i,q)[j]*local_x[wi+n_local_dofs];
-              local_F_dot[q](comp_i,j) +=
-                  fe_v_s.shape_grad(i,q)[j]*local_x[wi];
+              local_F[q](comp_i, j) +=
+                fe_v_s.shape_grad(i, q)[j] * local_x[wi + n_local_dofs];
+              local_F_dot[q](comp_i, j) +=
+                fe_v_s.shape_grad(i, q)[j] * local_x[wi];
             }
         }
-      for(unsigned int d=0; d<dim; ++d)
-        local_F[q](d,d) += 1;
-      Table<2, Type> & F = local_F[q];
-      local_F_inv[q] = inverse(F);
-      local_J[q] = jacobian(F);
+      for (unsigned int d = 0; d < dim; ++d)
+        local_F[q](d, d) += 1;
+      Table<2, Type> &F = local_F[q];
+      local_F_inv[q]    = inverse(F);
+      local_J[q]        = jacobian(F);
     }
 }
 
 template <int dim, int immersed_dim>
 void
-ImmersedFEM<dim, immersed_dim>::run ()
+ImmersedFEM<dim, immersed_dim>::run()
 {
   // Initialization of the time step counter and
   // of the corresponding values of time.
   unsigned int time_step = 1;
-  double t = par.dt;
+  double       t         = par.dt;
 
   // 				     // Initialization of the initial conditions to ensure
   // 				     // the zero pressure average condition.
@@ -1836,7 +1867,7 @@ ImmersedFEM<dim, immersed_dim>::run ()
   // Initialization of the current state of the system.
   // The initial current state is set equal to the initial
   // state.
-  current_xi = previous_xi;
+  current_xi    = previous_xi;
   previous_time = 0;
 
   // Initialization of the state of the boolean variable
@@ -1849,7 +1880,7 @@ ImmersedFEM<dim, immersed_dim>::run ()
   solution = previous_xi;
   output_step(0.0, solution, 0, par.dt);
 
-  if(par.use_sundials)
+  if (par.use_sundials)
     {
       AssertThrow(false, ExcNotImplemented());
       //       DAETimeIntegrator dae(*this);
@@ -1861,11 +1892,11 @@ ImmersedFEM<dim, immersed_dim>::run ()
   else
     {
       // The overall cycle over time begins here.
-      for(; t<=par.T; t+= par.dt, ++time_step)
+      for (; t <= par.T; t += par.dt, ++time_step)
         {
           // Initialization of two counters for the monitoring of
           // progress of the nonlinear solver.
-          unsigned int nonlin_iter = 0;
+          unsigned int nonlin_iter       = 0;
           unsigned int outer_nonlin_iter = 0;
 
           // 				    // The state of the system is updated to reflect the
@@ -1888,24 +1919,27 @@ ImmersedFEM<dim, immersed_dim>::run ()
               xit /= par.dt; // Implicit Euler scheme.
               xi = current_xi;
 
-              if(update_Jacobian == true)
+              if (update_Jacobian == true)
                 {
-                  assemble_Jacobian (current_res, JF, xit, xi,
-                                     1./par.dt, t);
+                  assemble_Jacobian(current_res, JF, xit, xi, 1. / par.dt, t);
 
                   JF_inv.initialize(JF);
                   update_Jacobian = par.update_jacobian_continuously;
                 }
               else
-                residual (t, current_res, xit, xi);
+                residual(t, current_res, xit, xi);
 
               const double res_norm = current_res.l2_norm();
 
               if (std::fabs(res_norm) < 1e-10)
                 {
-                  std::printf(" Step %03d, Res:  %-16.3e (converged in %d iterations)\n\n",
-                              time_step, res_norm, nonlin_iter);
-                  break; // Break of the while cycle ... after this a time advancement happens.
+                  std::printf(
+                    " Step %03d, Res:  %-16.3e (converged in %d iterations)\n\n",
+                    time_step,
+                    res_norm,
+                    nonlin_iter);
+                  break; // Break of the while cycle ... after this a time
+                         // advancement happens.
                 }
               else
                 {
@@ -1913,24 +1947,28 @@ ImmersedFEM<dim, immersed_dim>::run ()
                   current_res *= -1;
                   JF_inv.vmult(newton_update, current_res);
                   current_xi += newton_update;
-                  if(res_norm > 1e-2) update_Jacobian = true;
+                  if (res_norm > 1e-2)
+                    update_Jacobian = true;
                 }
 
               ++nonlin_iter;
-              if(nonlin_iter == 15)
+              if (nonlin_iter == 15)
                 {
                   update_Jacobian = true;
-                  nonlin_iter = 0;
+                  nonlin_iter     = 0;
                   outer_nonlin_iter++;
-                  std::printf("   %-16.3e (not converged in 15 iterations. Step %d)\n\n", res_norm, outer_nonlin_iter);
+                  std::printf(
+                    "   %-16.3e (not converged in 15 iterations. Step %d)\n\n",
+                    res_norm,
+                    outer_nonlin_iter);
                 }
 
-              AssertThrow (outer_nonlin_iter <= 3,
-                           ExcMessage ("No convergence in nonlinear solver"));
+              AssertThrow(outer_nonlin_iter <= 3,
+                          ExcMessage("No convergence in nonlinear solver"));
 
             } // The nonlinear solver iteration cycle ends here.
           previous_xi = current_xi;
-          solution = current_xi;
+          solution    = current_xi;
           output_step(t, solution, time_step, par.dt);
           update_Jacobian = par.update_jacobian_continuously;
 
@@ -1941,84 +1979,82 @@ ImmersedFEM<dim, immersed_dim>::run ()
 
 
 template <int dim, int immersed_dim>
-void ImmersedFEM<dim, immersed_dim>::output_step (const double t,
-                                                  const Vector<double> &solution,
-                                                  const unsigned int step,
-                                                  const double h)
+void
+ImmersedFEM<dim, immersed_dim>::output_step(const double          t,
+                                            const Vector<double> &solution,
+                                            const unsigned int    step,
+                                            const double          h)
 {
-  cout << "Time " << t
-       << ", Step " << step
-       << ", dt = " << h << endl;
+  cout << "Time " << t << ", Step " << step << ", dt = " << h << endl;
   xi = solution;
 
   global_info_file << t << " ";
   {
-    std::vector<std::string> joint_solution_names (dim, "v");
-    joint_solution_names.push_back ("p");
+    std::vector<std::string> joint_solution_names(dim, "v");
+    joint_solution_names.push_back("p");
     DataOut<dim> data_out;
-    data_out.attach_dof_handler (dh_f);
-    std::vector< DataComponentInterpretation::DataComponentInterpretation >
-        component_interpretation (dim+1,
-                                  DataComponentInterpretation::component_is_part_of_vector);
-    component_interpretation[dim]
-        = DataComponentInterpretation::component_is_scalar;
-    
-    data_out.add_data_vector (xi.block(0),
-                              joint_solution_names,
-                              DataOut<dim>::type_dof_data,
-                              component_interpretation);
-    data_out.build_patches ();
-    std::ofstream output ((par.output_name + "-fluid-" +
-                           Utilities::int_to_string (step, 5) +
-                           ".vtu").c_str());
-    data_out.write_vtu (output);
+    data_out.attach_dof_handler(dh_f);
+    std::vector<DataComponentInterpretation::DataComponentInterpretation>
+      component_interpretation(
+        dim + 1, DataComponentInterpretation::component_is_part_of_vector);
+    component_interpretation[dim] =
+      DataComponentInterpretation::component_is_scalar;
+
+    data_out.add_data_vector(xi.block(0),
+                             joint_solution_names,
+                             DataOut<dim>::type_dof_data,
+                             component_interpretation);
+    data_out.build_patches();
+    std::ofstream output(
+      (par.output_name + "-fluid-" + Utilities::int_to_string(step, 5) + ".vtu")
+        .c_str());
+    data_out.write_vtu(output);
   }
   {
-    
-    std::vector<std::string> joint_solution_names (dim, "W");
-    DataOut<dim> data_out;
-    data_out.attach_dof_handler (dh_s);
-    std::vector< DataComponentInterpretation::DataComponentInterpretation >
-        component_interpretation (dim,
-                                  DataComponentInterpretation::component_is_part_of_vector);
-    
-    data_out.add_data_vector (xi.block(1),
-                              joint_solution_names,
-                              DataOut<dim>::type_dof_data,
-                              component_interpretation);
-    data_out.build_patches (*mapping);
-    std::ofstream output ((par.output_name + "-solid-" +
-                           Utilities::int_to_string (step, 5) +
-                           ".vtu").c_str());
-    data_out.write_vtu (output);
+    std::vector<std::string> joint_solution_names(dim, "W");
+    DataOut<dim>             data_out;
+    data_out.attach_dof_handler(dh_s);
+    std::vector<DataComponentInterpretation::DataComponentInterpretation>
+      component_interpretation(
+        dim, DataComponentInterpretation::component_is_part_of_vector);
+
+    data_out.add_data_vector(xi.block(1),
+                             joint_solution_names,
+                             DataOut<dim>::type_dof_data,
+                             component_interpretation);
+    data_out.build_patches(*mapping);
+    std::ofstream output(
+      (par.output_name + "-solid-" + Utilities::int_to_string(step, 5) + ".vtu")
+        .c_str());
+    data_out.write_vtu(output);
   }
   {
     // Assemble in and out flux
-    typename DoFHandler<dim,dim>::active_cell_iterator
-        cell = dh_f.begin_active(),
-        endc = dh_f.end();
-    QGauss<dim-1> face_quad(par.degree+2);
-    FEFaceValues<dim,dim> fe_v(fe_f, face_quad,
-                               update_values |
-                               update_JxW_values |
-                               update_normal_vectors);
-    std::vector<Vector<double> > local_vp(face_quad.size(),
-                                          Vector<double>(dim+1));
-    double flux=0;
-    for(; cell != endc; ++cell)
-      for(unsigned int f=0; f<GeometryInfo<dim>::faces_per_cell; ++f)
-        if(cell->face(f)->at_boundary())
+    typename DoFHandler<dim, dim>::active_cell_iterator cell =
+                                                          dh_f.begin_active(),
+                                                        endc = dh_f.end();
+    QGauss<dim - 1>             face_quad(par.degree + 2);
+    FEFaceValues<dim, dim>      fe_v(fe_f,
+                                face_quad,
+                                update_values | update_JxW_values |
+                                  update_normal_vectors);
+    std::vector<Vector<double>> local_vp(face_quad.size(),
+                                         Vector<double>(dim + 1));
+    double                      flux = 0;
+    for (; cell != endc; ++cell)
+      for (unsigned int f = 0; f < GeometryInfo<dim>::faces_per_cell; ++f)
+        if (cell->face(f)->at_boundary())
           {
             fe_v.reinit(cell, f);
             fe_v.get_function_values(xi.block(0), local_vp);
             const auto &normals = fe_v.get_normal_vectors();
-            for(unsigned int q=0; q<face_quad.size(); ++q)
+            for (unsigned int q = 0; q < face_quad.size(); ++q)
               {
                 Point<dim> vq;
-                for(unsigned int d=0;d<dim;++d)
+                for (unsigned int d = 0; d < dim; ++d)
                   vq[d] = local_vp[q](d);
 
-                flux += (vq*normals[q])*fe_v.JxW(q);
+                flux += (vq * normals[q]) * fe_v.JxW(q);
               }
           }
     global_info_file << flux << " ";
@@ -2026,24 +2062,24 @@ void ImmersedFEM<dim, immersed_dim>::output_step (const double t,
   {
     // Compute area of the solid, and
     // location of its center of mass
-    typename DoFHandler<dim,dim>::active_cell_iterator
-        cell = dh_s.begin_active(),
-        endc = dh_s.end();
-    FEValues<dim,dim> fe_v(*mapping, fe_s, quad_s,
-                           update_JxW_values |
-                           update_quadrature_points);
-    std::vector<Vector<double> > local_X(quad_s.size(),
-                                         Vector<double>(dim+1));
-    double area=0;
-    Point<dim> center;
-    for(; cell != endc; ++cell)
+    typename DoFHandler<dim, dim>::active_cell_iterator cell =
+                                                          dh_s.begin_active(),
+                                                        endc = dh_s.end();
+    FEValues<dim, dim>          fe_v(*mapping,
+                            fe_s,
+                            quad_s,
+                            update_JxW_values | update_quadrature_points);
+    std::vector<Vector<double>> local_X(quad_s.size(), Vector<double>(dim + 1));
+    double                      area = 0;
+    Point<dim>                  center;
+    for (; cell != endc; ++cell)
       {
         fe_v.reinit(cell);
-        const std::vector<Point<dim> > &qpoints = fe_v.get_quadrature_points();
-        for(unsigned int q=0; q<quad_s.size(); ++q)
+        const std::vector<Point<dim>> &qpoints = fe_v.get_quadrature_points();
+        for (unsigned int q = 0; q < quad_s.size(); ++q)
           {
             area += fe_v.JxW(q);
-            center += fe_v.JxW(q)*qpoints[q];
+            center += fe_v.JxW(q) * qpoints[q];
           }
       }
     center /= area;
@@ -2053,34 +2089,37 @@ void ImmersedFEM<dim, immersed_dim>::output_step (const double t,
 }
 
 template <int dim, int immersed_dim>
-template<class Type>
-void ImmersedFEM<dim, immersed_dim>::localize
-(
-    std::vector<Type> &local_x,
-    const Vector<double> &global_xt,
-    const Vector<double> &global_x,
-    const unsigned int inner_offset,
-    const unsigned int outer_offset,
-    const std::vector< unsigned int> &dofs)
+template <class Type>
+void
+ImmersedFEM<dim, immersed_dim>::localize(std::vector<Type>    &local_x,
+                                         const Vector<double> &global_xt,
+                                         const Vector<double> &global_x,
+                                         const unsigned int    inner_offset,
+                                         const unsigned int    outer_offset,
+                                         const std::vector<unsigned int> &dofs)
 
 {
   bool update_Jacobian = is_sacado(local_x[0]);
 
-  Assert(local_x.size() == 2*outer_offset,
-         ExcDimensionMismatch(local_x.size(), 2*outer_offset));
+  Assert(local_x.size() == 2 * outer_offset,
+         ExcDimensionMismatch(local_x.size(), 2 * outer_offset));
   Assert(dofs.size() + inner_offset <= outer_offset,
          ExcMessage("Wrong dimensions..."));
-  
-  for (unsigned int i=0; i<dofs.size(); ++i){
+
+  for (unsigned int i = 0; i < dofs.size(); ++i)
+    {
       unsigned int wi = i + inner_offset;
 
-      local_x[wi]			= global_xt(dofs[i]);
-      local_x[wi+outer_offset]	= global_x(dofs[i]);
+      local_x[wi]                = global_xt(dofs[i]);
+      local_x[wi + outer_offset] = global_x(dofs[i]);
 
-      if(update_Jacobian == true) {
-          std::vector<SacDouble> &local_x_sac = reinterpret_cast<std::vector<SacDouble>&>(local_x);
-          local_x_sac[wi].diff(wi, 2*outer_offset);
-          local_x_sac[wi + outer_offset].diff(wi + outer_offset, 2*outer_offset);
+      if (update_Jacobian == true)
+        {
+          std::vector<SacDouble> &local_x_sac =
+            reinterpret_cast<std::vector<SacDouble> &>(local_x);
+          local_x_sac[wi].diff(wi, 2 * outer_offset);
+          local_x_sac[wi + outer_offset].diff(wi + outer_offset,
+                                              2 * outer_offset);
         }
     }
 }
@@ -2088,58 +2127,61 @@ void ImmersedFEM<dim, immersed_dim>::localize
 
 template <int dim, int immersed_dim>
 template <class Type>
-void ImmersedFEM<dim, immersed_dim>::set_to_zero (Type &v) const
+void
+ImmersedFEM<dim, immersed_dim>::set_to_zero(Type &v) const
 {
   v = 0;
 }
 
 template <int dim, int immersed_dim>
 template <class Type>
-void ImmersedFEM<dim, immersed_dim>::set_to_zero (std::vector<Type> &v) const
+void
+ImmersedFEM<dim, immersed_dim>::set_to_zero(std::vector<Type> &v) const
 {
-  for(unsigned int i = 0; i < v.size(); ++i)
+  for (unsigned int i = 0; i < v.size(); ++i)
     set_to_zero(v[i]);
 }
 
 template <int dim, int immersed_dim>
 template <class Type>
-void ImmersedFEM<dim, immersed_dim>::set_to_zero (Table<2, Type> &v) const
+void
+ImmersedFEM<dim, immersed_dim>::set_to_zero(Table<2, Type> &v) const
 {
-  for(unsigned int i=0; i<v.size()[0]; ++i)
-    for(unsigned int j=0; j<v.size()[1]; ++j)
-      set_to_zero(v(i,j));
+  for (unsigned int i = 0; i < v.size()[0]; ++i)
+    for (unsigned int j = 0; j < v.size()[1]; ++j)
+      set_to_zero(v(i, j));
 }
 
 template <int dim, int immersed_dim>
 template <class Type>
-Table<2,Type> ImmersedFEM<dim, immersed_dim>::piola
-(const Table<2,Type> &F) const 
+Table<2, Type>
+ImmersedFEM<dim, immersed_dim>::piola(const Table<2, Type> &F) const
 {
   double mu = 20;
   double nu = 0.3;
-  
-  // Piola-Kirchhoff response function.
-  Table<2,Type> P(dim,dim);
-  Table<2,Type> Finv = inverse(F);
 
-  if(par.solid_is_compressible == false)
+  // Piola-Kirchhoff response function.
+  Table<2, Type> P(dim, dim);
+  Table<2, Type> Finv = inverse(F);
+
+  if (par.solid_is_compressible == false)
     {
       // Classical incompressible Neo-Hookean
-      for(unsigned int i=0; i<dim; ++i)
-        for(unsigned int j=0; j<dim; ++j)
-          P(i,j) = mu*(F(i,j) - Finv(j,i));
+      for (unsigned int i = 0; i < dim; ++i)
+        for (unsigned int j = 0; j < dim; ++j)
+          P(i, j) = mu * (F(i, j) - Finv(j, i));
     }
   else
     {
       // Compressible neo-Hookean with no residual stress
-      Type J = jacobian(F);
-      double beta = nu/(1 - 2 * nu);
-      
-      for(unsigned int i=0; i<dim; ++i)
-        for(unsigned int j=0; j<dim; ++j)
-          P(i,j) = mu*( F(i,j) - std::pow(J, -2.0 * beta) * Finv(j,i));
+      Type   J    = jacobian(F);
+      double beta = nu / (1 - 2 * nu);
+
+      for (unsigned int i = 0; i < dim; ++i)
+        for (unsigned int j = 0; j < dim; ++j)
+          P(i, j) = mu * (F(i, j) - std::pow(J, -2.0 * beta) * Finv(j, i));
     }
-  
+
   // for(unsigned int i=0; i<dim; ++i)
   //   for(unsigned int j=0; j<dim; ++j)
   //     P(i,j) = mu*F(i,j);
@@ -2148,30 +2190,30 @@ Table<2,Type> ImmersedFEM<dim, immersed_dim>::piola
 
 template <int dim, int immersed_dim>
 template <class Type>
-Table<2,Type> ImmersedFEM<dim, immersed_dim>::deviatoric
-(const Table<2,Type> &P,
- const Table<2,Type> &F,
- const Table<2,Type> &Finv) const
+Table<2, Type>
+ImmersedFEM<dim, immersed_dim>::deviatoric(const Table<2, Type> &P,
+                                           const Table<2, Type> &F,
+                                           const Table<2, Type> &Finv) const
 {
-  Table<2,Type> Pd(dim,dim);
-  Type Ps = spherical(P, F);
-  
-  for(unsigned int i=0; i<dim;++i)
-    for(unsigned int j=0; j<dim;++j)
-      Pd(i,j) = (P(i,j) - Ps*Finv(j,i));
+  Table<2, Type> Pd(dim, dim);
+  Type           Ps = spherical(P, F);
+
+  for (unsigned int i = 0; i < dim; ++i)
+    for (unsigned int j = 0; j < dim; ++j)
+      Pd(i, j) = (P(i, j) - Ps * Finv(j, i));
   return Pd;
 }
 
 template <int dim, int immersed_dim>
 template <class Type>
-Type ImmersedFEM<dim, immersed_dim>::spherical
-(const Table<2,Type> &P,
- const Table<2,Type> &F) const
+Type
+ImmersedFEM<dim, immersed_dim>::spherical(const Table<2, Type> &P,
+                                          const Table<2, Type> &F) const
 {
   Type Ps = 0;
-  for(unsigned int i=0; i<dim;++i)
-    for(unsigned int j=0; j<dim;++j)
-      Ps += 1./(dim)*P(i,j)*F(i,j);
+  for (unsigned int i = 0; i < dim; ++i)
+    for (unsigned int j = 0; j < dim; ++j)
+      Ps += 1. / (dim)*P(i, j) * F(i, j);
   //
   Ps = 0;
   return Ps;
@@ -2180,186 +2222,208 @@ Type ImmersedFEM<dim, immersed_dim>::spherical
 
 template <int dim, int immersed_dim>
 template <class Type>
-Type ImmersedFEM<dim, immersed_dim>::jacobian
-(const Table<2,Type> &F) const 
+Type
+ImmersedFEM<dim, immersed_dim>::jacobian(const Table<2, Type> &F) const
 {
   Type J = 0;
-  switch(dim)
+  switch (dim)
     {
-    case 2:
-      J = F(0,0)*F(1,1)-F(0,1)*F(1,0);
-      break;
-    case 3:
-      J = F(0,0) * F(1,1) * F(2,2) -
-          F(0,0) * F(1,2) * F(2,1) +
-          F(1,0) * F(2,1) * F(0,2) -
-          F(1,0) * F(0,1) * F(2,2) +
-          F(2,0) * F(0,1) * F(1,2) -
-          F(2,0) * F(1,1) * F(0,2);
+      case 2:
+        J = F(0, 0) * F(1, 1) - F(0, 1) * F(1, 0);
+        break;
+      case 3:
+        J = F(0, 0) * F(1, 1) * F(2, 2) - F(0, 0) * F(1, 2) * F(2, 1) +
+            F(1, 0) * F(2, 1) * F(0, 2) - F(1, 0) * F(0, 1) * F(2, 2) +
+            F(2, 0) * F(0, 1) * F(1, 2) - F(2, 0) * F(1, 1) * F(0, 2);
 
-      break;
-    default:
-      Assert(false, ExcInternalError());
-      break;
+        break;
+      default:
+        Assert(false, ExcInternalError());
+        break;
     }
-  if(J <= 0) std::cout << "J = " << J << " ... Ouch!" << std::endl;
+  if (J <= 0)
+    std::cout << "J = " << J << " ... Ouch!" << std::endl;
   return J;
 }
 
 
 template <int dim, int immersed_dim>
 template <class Type>
-Table<2,Type> ImmersedFEM<dim, immersed_dim>::inverse
-(const Table<2,Type> &F) const 
+Table<2, Type>
+ImmersedFEM<dim, immersed_dim>::inverse(const Table<2, Type> &F) const
 {
-  Table<2,Type> Finv (dim,dim);
-  Type Jinv = 1./jacobian(F);
-  switch(dim)
+  Table<2, Type> Finv(dim, dim);
+  Type           Jinv = 1. / jacobian(F);
+  switch (dim)
     {
-    case 2:
-      Finv[0][0] = Jinv*(F[1][1]);
-      Finv[0][1] = Jinv*(-F[0][1]);
-      Finv[1][0] = Jinv*(-F[1][0]);
-      Finv[1][1] = Jinv*(F[0][0]);
+      case 2:
+        Finv[0][0] = Jinv * (F[1][1]);
+        Finv[0][1] = Jinv * (-F[0][1]);
+        Finv[1][0] = Jinv * (-F[1][0]);
+        Finv[1][1] = Jinv * (F[0][0]);
 
-      break;
-    case 3:
-      Finv[0][0] = Jinv*(F[1][1] * F[2][2] - F[1][2] * F[2][1]);
-      Finv[0][1] = Jinv*(-F[0][1] * F[2][2] + F[0][2] * F[2][1]);
-      Finv[0][2] = Jinv*(F[0][1] * F[1][2] - F[0][2] * F[1][1]);
-      Finv[1][0] = Jinv*(F[2][0] * F[1][2] - F[1][0] * F[2][2]);
-      Finv[1][1] = Jinv*(-F[2][0] * F[0][2] + F[0][0] * F[2][2]);
-      Finv[1][2] = Jinv*(F[1][0] * F[0][2] - F[0][0] * F[1][2]);
-      Finv[2][0] = Jinv*(-F[2][0] * F[1][1] + F[1][0] * F[2][1]);
-      Finv[2][1] = Jinv*(F[2][0] * F[0][1] - F[0][0] * F[2][1]);
-      Finv[2][2] = Jinv*(-F[1][0] * F[0][1] + F[0][0] * F[1][1]);
+        break;
+      case 3:
+        Finv[0][0] = Jinv * (F[1][1] * F[2][2] - F[1][2] * F[2][1]);
+        Finv[0][1] = Jinv * (-F[0][1] * F[2][2] + F[0][2] * F[2][1]);
+        Finv[0][2] = Jinv * (F[0][1] * F[1][2] - F[0][2] * F[1][1]);
+        Finv[1][0] = Jinv * (F[2][0] * F[1][2] - F[1][0] * F[2][2]);
+        Finv[1][1] = Jinv * (-F[2][0] * F[0][2] + F[0][0] * F[2][2]);
+        Finv[1][2] = Jinv * (F[1][0] * F[0][2] - F[0][0] * F[1][2]);
+        Finv[2][0] = Jinv * (-F[2][0] * F[1][1] + F[1][0] * F[2][1]);
+        Finv[2][1] = Jinv * (F[2][0] * F[0][1] - F[0][0] * F[2][1]);
+        Finv[2][2] = Jinv * (-F[1][0] * F[0][1] + F[0][0] * F[1][1]);
 
-      break;
-    default:
-      Assert(false, ExcInternalError());
-      break;
+        break;
+      default:
+        Assert(false, ExcInternalError());
+        break;
     }
   return Finv;
 }
 
 
 
-
 template <int dim, int immersed_dim>
 template <class Type>
-void ImmersedFEM<dim, immersed_dim>::distribute(Vector<double> &residual,
-                                                SparseMatrix<double> &Jacobian,
-                                                const std::vector<Type> &local_res_typed,
-                                                const std::vector<unsigned int> &dofs,
-                                                const unsigned int inner_offset,
-                                                const double alpha) const
+void
+ImmersedFEM<dim, immersed_dim>::distribute(
+  Vector<double>                  &residual,
+  SparseMatrix<double>            &Jacobian,
+  const std::vector<Type>         &local_res_typed,
+  const std::vector<unsigned int> &dofs,
+  const unsigned int               inner_offset,
+  const double                     alpha) const
 {
   const unsigned int n_local_dofs = fe_f.dofs_per_cell + fe_s.dofs_per_cell;
 
-  if(is_sacado(local_res_typed[0]) )
+  if (is_sacado(local_res_typed[0]))
     {
-      const std::vector<SacDouble> &local_res
-          = reinterpret_cast<const std::vector<SacDouble> &>(local_res_typed);
-      
-      for(unsigned int i=0, wi=inner_offset; i<dofs.size();++i,++wi)
+      const std::vector<SacDouble> &local_res =
+        reinterpret_cast<const std::vector<SacDouble> &>(local_res_typed);
+
+      for (unsigned int i = 0, wi = inner_offset; i < dofs.size(); ++i, ++wi)
         {
           residual(dofs[i]) += local_res[wi].val();
-          if(local_res[wi].dx() != NULL)
-            if(local_res[wi].dx() != NULL)
-              for(unsigned int j=0, wj=inner_offset; j<dofs.size();++j,++wj)
-                Jacobian.add(dofs[i],dofs[j], (alpha*local_res[wi].fastAccessDx(wj) +
-                                               local_res[wi].fastAccessDx(wj+n_local_dofs)));
+          if (local_res[wi].dx() != NULL)
+            if (local_res[wi].dx() != NULL)
+              for (unsigned int j = 0, wj = inner_offset; j < dofs.size();
+                   ++j, ++wj)
+                Jacobian.add(dofs[i],
+                             dofs[j],
+                             (alpha * local_res[wi].fastAccessDx(wj) +
+                              local_res[wi].fastAccessDx(wj + n_local_dofs)));
         }
-    } else {
-      const std::vector<double> * lrt =
-          reinterpret_cast<const std::vector<double> *>(&local_res_typed);
-      for(unsigned int i=0, wi=inner_offset; i<dofs.size();++i,++wi)
+    }
+  else
+    {
+      const std::vector<double> *lrt =
+        reinterpret_cast<const std::vector<double> *>(&local_res_typed);
+      for (unsigned int i = 0, wi = inner_offset; i < dofs.size(); ++i, ++wi)
         residual(dofs[i]) += (*lrt)[wi];
     }
 }
 
 template <int dim, int immersed_dim>
 template <class Type>
-void ImmersedFEM<dim, immersed_dim>::distribute(BlockVector<double> &residual,
-                                                BlockSparseMatrix<double> &Jacobian,
-                                                const std::vector<Type> &local_res_typed,
-                                                const std::vector<unsigned int> &dofs_f,
-                                                const std::vector<unsigned int> &dofs_s,
-                                                const double alpha) const
+void
+ImmersedFEM<dim, immersed_dim>::distribute(
+  BlockVector<double>             &residual,
+  BlockSparseMatrix<double>       &Jacobian,
+  const std::vector<Type>         &local_res_typed,
+  const std::vector<unsigned int> &dofs_f,
+  const std::vector<unsigned int> &dofs_s,
+  const double                     alpha) const
 {
   const unsigned int n_local_dofs = fe_f.dofs_per_cell + fe_s.dofs_per_cell;
 
   // Fluid - Fluid
-  distribute(residual.block(0), Jacobian.block(0,0),
-             local_res_typed, dofs_f, 0, alpha);
+  distribute(
+    residual.block(0), Jacobian.block(0, 0), local_res_typed, dofs_f, 0, alpha);
 
   // Solid - Solid
-  distribute(residual.block(1), Jacobian.block(1,1),
-             local_res_typed, dofs_s, fe_f.dofs_per_cell, alpha);
-  
-  if(is_sacado(local_res_typed[0]) )
+  distribute(residual.block(1),
+             Jacobian.block(1, 1),
+             local_res_typed,
+             dofs_s,
+             fe_f.dofs_per_cell,
+             alpha);
+
+  if (is_sacado(local_res_typed[0]))
     {
-      const std::vector<SacDouble> &local_res
-          = reinterpret_cast<const std::vector<SacDouble> &>(local_res_typed);
-      
-      for(unsigned int i=0; i<fe_f.dofs_per_cell;++i)
-        for(unsigned int j=0, wj=fe_f.dofs_per_cell; j<fe_s.dofs_per_cell;++j,++wj)
+      const std::vector<SacDouble> &local_res =
+        reinterpret_cast<const std::vector<SacDouble> &>(local_res_typed);
+
+      for (unsigned int i = 0; i < fe_f.dofs_per_cell; ++i)
+        for (unsigned int j = 0, wj = fe_f.dofs_per_cell;
+             j < fe_s.dofs_per_cell;
+             ++j, ++wj)
           {
+            if (local_res[i].dx() != NULL)
+              Jacobian.block(0, 1).add(dofs_f[i],
+                                       dofs_s[j],
+                                       alpha * local_res[i].fastAccessDx(wj) +
+                                         local_res[i].fastAccessDx(
+                                           wj + n_local_dofs));
 
-            if(local_res[i].dx() != NULL)
-              Jacobian.block(0,1).add(dofs_f[i],dofs_s[j],
-                                      alpha*local_res[i].fastAccessDx(wj) +
-                                      local_res[i].fastAccessDx(wj+n_local_dofs));
-
-            if(local_res[wj].dx() != NULL)
-              Jacobian.block(1,0).add(dofs_s[j],dofs_f[i],
-                                      alpha*local_res[wj].fastAccessDx(i) +
-                                      local_res[wj].fastAccessDx(i+n_local_dofs));
+            if (local_res[wj].dx() != NULL)
+              Jacobian.block(1, 0).add(dofs_s[j],
+                                       dofs_f[i],
+                                       alpha * local_res[wj].fastAccessDx(i) +
+                                         local_res[wj].fastAccessDx(
+                                           i + n_local_dofs));
           }
     }
 }
 
 
 template <int dim, int immersed_dim>
-void ImmersedFEM<dim, immersed_dim>::distribute_extra(BlockSparseMatrix<double> &Jacobian,
-                                                      const std::vector<SacDouble> &local_res_extra,
-                                                      const std::vector<unsigned int> &dofs_s,
-                                                      const double) const
+void
+ImmersedFEM<dim, immersed_dim>::distribute_extra(
+  BlockSparseMatrix<double>       &Jacobian,
+  const std::vector<SacDouble>    &local_res_extra,
+  const std::vector<unsigned int> &dofs_s,
+  const double) const
 {
   const unsigned int n_local_dofs = fe_f.dofs_per_cell + fe_s.dofs_per_cell;
-  for(unsigned int i=0, wi=fe_f.dofs_per_cell; i<fe_s.dofs_per_cell;++i,wi++)
-    for(unsigned int j=0, wj=fe_f.dofs_per_cell; j<fe_s.dofs_per_cell;++j,++wj)
+  for (unsigned int i = 0, wi = fe_f.dofs_per_cell; i < fe_s.dofs_per_cell;
+       ++i, wi++)
+    for (unsigned int j = 0, wj = fe_f.dofs_per_cell; j < fe_s.dofs_per_cell;
+         ++j, ++wj)
       {
-
-        if(local_res_extra[wi].dx() != NULL)
-          Jacobian.block(1,1).add(dofs_s[i],dofs_s[j],
-                                  local_res_extra[wi].fastAccessDx(wj+n_local_dofs));
+        if (local_res_extra[wi].dx() != NULL)
+          Jacobian.block(1, 1).add(dofs_s[i],
+                                   dofs_s[j],
+                                   local_res_extra[wi].fastAccessDx(
+                                     wj + n_local_dofs));
       }
 }
 
 
 template <int dim, int immersed_dim>
-Vector<double> & ImmersedFEM<dim,immersed_dim>::differential_components() 
+Vector<double> &
+ImmersedFEM<dim, immersed_dim>::differential_components()
 {
   static Vector<double> v;
-  if(v.size() == 0)
+  if (v.size() == 0)
     {
       v.reinit(n_dofs(), true);
       v = 1;
-      for(unsigned int i=0; i<n_dofs_p; ++i)
-        v(i+n_dofs_u) = 0;
+      for (unsigned int i = 0; i < n_dofs_p; ++i)
+        v(i + n_dofs_u) = 0;
     }
   return v;
 }
 
 
 template <int dim, int immersed_dim>
-int ImmersedFEM<dim,immersed_dim>::jacobian_prec(double,
-                                                 Vector<double>&dst,
-                                                 const Vector<double> & ,
-                                                 const Vector<double> & ,
-                                                 const Vector<double> & src,
-                                                 const double)
+int
+ImmersedFEM<dim, immersed_dim>::jacobian_prec(double,
+                                              Vector<double> &dst,
+                                              const Vector<double> &,
+                                              const Vector<double> &,
+                                              const Vector<double> &src,
+                                              const double)
 {
   JF_inv.vmult(dst, src);
   return 0;
@@ -2368,18 +2432,21 @@ int ImmersedFEM<dim,immersed_dim>::jacobian_prec(double,
 
 template <int dim, int immersed_dim>
 template <class Type>
-void ImmersedFEM<dim,immersed_dim>::apply_constraints(vector<Type> &local_res,
-                                                      const vector<Type> &local_x,
-                                                      const vector<unsigned int> &dofs)
+void
+ImmersedFEM<dim, immersed_dim>::apply_constraints(
+  vector<Type>               &local_res,
+  const vector<Type>         &local_x,
+  const vector<unsigned int> &dofs)
 {
-  for(unsigned int i=0; i<dofs.size(); ++i)
+  for (unsigned int i = 0; i < dofs.size(); ++i)
     {
-      map<unsigned int, double>::iterator it = par.boundary_values.find(dofs[i]);
-      if(it != par.boundary_values.end() )
+      map<unsigned int, double>::iterator it =
+        par.boundary_values.find(dofs[i]);
+      if (it != par.boundary_values.end())
         {
           local_res[i] =
-              scaling*( (local_x[i]-par.boundary_values_t[dofs[i]]) +
-              (local_x[local_res.size()+i]-it->second) );
+            scaling * ((local_x[i] - par.boundary_values_t[dofs[i]]) +
+                       (local_x[local_res.size() + i] - it->second));
         }
     }
 }
@@ -2387,12 +2454,13 @@ void ImmersedFEM<dim,immersed_dim>::apply_constraints(vector<Type> &local_res,
 
 
 template <int dim, int immersed_dim>
-int ImmersedFEM<dim,immersed_dim>::jacobian(double,
-                                            Vector<double>&dst,
-                                            const Vector<double> & ,
-                                            const Vector<double> & ,
-                                            const Vector<double> & src,
-                                            const double)
+int
+ImmersedFEM<dim, immersed_dim>::jacobian(double,
+                                         Vector<double> &dst,
+                                         const Vector<double> &,
+                                         const Vector<double> &,
+                                         const Vector<double> &src,
+                                         const double)
 {
   xi = src;
   JF.vmult(current_xi, xi);
@@ -2402,52 +2470,51 @@ int ImmersedFEM<dim,immersed_dim>::jacobian(double,
 
 
 
-
-
-
 // @sect3{ The main function }
 
 // The main function looks very much like in
 // all the other tutorial programs, so there
 // is little to comment on here:
-int main()
+int
+main()
 {
   try
-  {
-    ProblemParameters<2,2> par;
-    // par.read_data ("parameter-file.prm");
-    ImmersedFEM<2> test (par);
+    {
+      ProblemParameters<2, 2> par;
+      // par.read_data ("parameter-file.prm");
+      ImmersedFEM<2> test(par);
 
-    test.run ();
-  }
+      test.run();
+    }
   catch (std::exception &exc)
-  {
-    std::cerr << std::endl << std::endl
-              << "----------------------------------------------------"
-              << std::endl;
-    std::cerr << "Exception on processing: " << std::endl
-              << exc.what() << std::endl
-              << "Aborting!" << std::endl
-              << "----------------------------------------------------"
-              << std::endl;
-    return 1;
-  }
+    {
+      std::cerr << std::endl
+                << std::endl
+                << "----------------------------------------------------"
+                << std::endl;
+      std::cerr << "Exception on processing: " << std::endl
+                << exc.what() << std::endl
+                << "Aborting!" << std::endl
+                << "----------------------------------------------------"
+                << std::endl;
+      return 1;
+    }
   catch (...)
-  {
-    std::cerr << std::endl << std::endl
-              << "----------------------------------------------------"
-              << std::endl;
-    std::cerr << "Unknown exception!" << std::endl
-              << "Aborting!" << std::endl
-              << "----------------------------------------------------"
-              << std::endl;
-    return 1;
-  }
+    {
+      std::cerr << std::endl
+                << std::endl
+                << "----------------------------------------------------"
+                << std::endl;
+      std::cerr << "Unknown exception!" << std::endl
+                << "Aborting!" << std::endl
+                << "----------------------------------------------------"
+                << std::endl;
+      return 1;
+    }
   std::cout << "----------------------------------------------------"
             << std::endl
-            << "Apparently everything went fine!"
-            << std::endl
-            << "Don't forget to brush your teeth :-)"
-            << std::endl << std::endl;
+            << "Apparently everything went fine!" << std::endl
+            << "Don't forget to brush your teeth :-)" << std::endl
+            << std::endl;
   return 0;
 }
