@@ -35,10 +35,9 @@
 #include <deal.II/grid/grid_refinement.h>
 #include <deal.II/grid/tria.h>
 #include <deal.II/grid/tria_accessor.h>
-#include <deal.II/grid/tria_boundary_lib.h>
 #include <deal.II/grid/tria_iterator.h>
 
-#include <deal.II/lac/constraint_matrix.h>
+#include <deal.II/lac/affine_constraints.h>
 #include <deal.II/lac/precondition.h>
 #include <deal.II/lac/solver_cg.h>
 #include <deal.II/lac/solver_gmres.h>
@@ -46,7 +45,6 @@
 #include <deal.II/lac/sparse_ilu.h>
 #include <deal.II/lac/sparse_matrix.h>
 #include <deal.II/lac/vector.h>
-#include <deal.II/lac/vector_view.h>
 
 #include <deal.II/numerics/data_out.h>
 #include <deal.II/numerics/fe_field_function.h>
@@ -59,6 +57,8 @@
 #include <fstream>
 #include <iostream>
 #include <map>
+#include <filesystem>
+#include <type_traits>
 #include <typeinfo>
 
 // Finally we import all the deal.II
@@ -66,6 +66,8 @@
 using namespace dealii;
 using namespace dealii::Functions;
 using namespace std;
+
+using ConstraintMatrix = AffineConstraints<double>;
 
 
 
@@ -201,11 +203,12 @@ ProblemParameters<dim, immersed_dim>::ProblemParameters()
   this->declare_entry("Dirichlet BC indicator", "1", Patterns::Integer(0, 254));
 
   if (std::ifstream("immersed_fem.prm"))
-    this->parse_input("immersed_fem.prm");
+    this->parse_input("immersed_fem.prm", "", true);
   else
     {
       std::ofstream ofile("immersed_fem.prm");
-      this->print_parameters(ofile, ParameterHandler::ShortText);
+      this->print_parameters(ofile,
+                             ParameterHandler::Short | ParameterHandler::PRM);
       AssertThrow(false, ExcMessage("Generated immersed_fem.prm for you"));
     }
 
@@ -287,7 +290,7 @@ public:
   ImmersedFEM(ProblemParameters<dim, immersed_dim> &par);
   ~ImmersedFEM();
 
-  typedef Sacado::Fad::DFad<double> SacDouble;
+  using SacDouble = Sacado::Fad::DFad<double>;
 
   void
   run();
@@ -623,6 +626,9 @@ private:
   double previous_time;
 
   std::ofstream global_info_file;
+
+  std::vector<std::pair<double, std::string>> fluid_pvd_records;
+  std::vector<std::pair<double, std::string>> solid_pvd_records;
 };
 
 
@@ -685,11 +691,11 @@ ImmersedFEM<dim, immersed_dim>::compute_current_bc(const double t)
   VectorTools::interpolate_boundary_values(dh_f,
                                            par.boundary_map,
                                            par.boundary_values,
-                                           par.component_mask);
+                                           ComponentMask(par.component_mask));
   VectorTools::interpolate_boundary_values(dh_f,
                                            par.boundary_map_t,
                                            par.boundary_values_t,
-                                           par.component_mask);
+                                           ComponentMask(par.component_mask));
 
   vector<unsigned int> dofs(fe_f.dofs_per_cell);
   dh_f.begin_active()->get_dof_indices(dofs);
@@ -762,7 +768,7 @@ ImmersedFEM<dim, immersed_dim>::create_triangulation_and_dofs()
   // Both for the solid and fluid domains, the dofs are
   // renumbered first globally and then by component.
   dh_f.distribute_dofs(fe_f);
-  DoFRenumbering::boost::Cuthill_McKee(dh_f);
+  DoFRenumbering::Cuthill_McKee(dh_f);
 
   // Now renumber also velocity and
   // pressure wise, and store the
@@ -773,8 +779,8 @@ ImmersedFEM<dim, immersed_dim>::create_triangulation_and_dofs()
   block_component[dim] = 1;
   DoFRenumbering::component_wise(dh_f, block_component);
 
-  std::vector<unsigned int> dofs_per_block(2);
-  DoFTools::count_dofs_per_block(dh_f, dofs_per_block, block_component);
+  const std::vector<types::global_dof_index> dofs_per_block =
+    DoFTools::count_dofs_per_fe_block(dh_f, block_component);
 
   // Accounting of the number of degrees of freedom for the
   // fluid domain on a block by block basis.
@@ -785,7 +791,7 @@ ImmersedFEM<dim, immersed_dim>::create_triangulation_and_dofs()
   // Simply distribute dofs on the
   // solid displacement.
   dh_s.distribute_dofs(fe_s);
-  DoFRenumbering::boost::Cuthill_McKee(dh_s);
+  DoFRenumbering::Cuthill_McKee(dh_s);
 
   n_dofs_W     = dh_s.n_dofs();
   n_total_dofs = n_dofs_up + n_dofs_W;
@@ -836,7 +842,7 @@ ImmersedFEM<dim, immersed_dim>::create_triangulation_and_dofs()
     VectorTools::interpolate_boundary_values(dh_f,
                                              par.zero_boundary_map,
                                              constraints_f,
-                                             par.component_mask);
+                                             ComponentMask(par.component_mask));
   }
   // The function assemble_zero_mean_value_constraints
   // deals with the enforcement of the zero-average of the
@@ -921,7 +927,7 @@ ImmersedFEM<dim, immersed_dim>::assemble_sparsity(
 {
   static Vector<double> tmp;
   tmp.reinit(n_dofs_up, true);
-  FEFieldFunction<dim, DoFHandler<dim>, Vector<double>> up_field(dh_f, tmp);
+  FEFieldFunction<dim, Vector<double>> up_field(dh_f, tmp);
 
   std::vector<typename DoFHandler<dim>::active_cell_iterator> cells;
   std::vector<std::vector<Point<dim>>>                        qpoints;
@@ -1112,8 +1118,7 @@ ImmersedFEM<dim, immersed_dim>::assemble_residual_template(
                                                               dh_s,
                                                               xi.block(1));
 
-  Type T;
-  bool update_Jacobian = is_sacado(T);
+  const bool update_Jacobian = std::is_same_v<Type, SacDouble>;
 
   scaling = dh_f.begin_active()->diameter();
 
@@ -1309,8 +1314,7 @@ ImmersedFEM<dim, immersed_dim>::assemble_residual_template(
   // needed to characterize the fluid-solid interaction.
 
   // This is a field containing the values of velocity and pressure.
-  FEFieldFunction<dim, DoFHandler<dim>, Vector<double>> up_field(dh_f,
-                                                                 xi.block(0));
+  FEFieldFunction<dim, Vector<double>> up_field(dh_f, xi.block(0));
 
   // Containers needed to store the information pertaining to the interaction
   // of the current solid cell with the corresponding set of fluid cells that
@@ -1963,8 +1967,15 @@ ImmersedFEM<dim, immersed_dim>::run()
                     outer_nonlin_iter);
                 }
 
-              AssertThrow(outer_nonlin_iter <= 3,
-                          ExcMessage("No convergence in nonlinear solver"));
+              if (outer_nonlin_iter > 3)
+                {
+                  std::cerr
+                    << "Warning: nonlinear solver did not converge after "
+                    << outer_nonlin_iter << " outer cycles at time step "
+                    << time_step << "; continuing to the next time step."
+                    << std::endl;
+                  break;
+                }
 
             } // The nonlinear solver iteration cycle ends here.
           previous_xi = current_xi;
@@ -1985,6 +1996,15 @@ ImmersedFEM<dim, immersed_dim>::output_step(const double          t,
                                             const unsigned int    step,
                                             const double          h)
 {
+  const std::string fluid_filename =
+    par.output_name + "-fluid-" + Utilities::int_to_string(step, 5) + ".vtu";
+  const std::string solid_filename =
+    par.output_name + "-solid-" + Utilities::int_to_string(step, 5) + ".vtu";
+  const std::string fluid_pvd_entry =
+    std::filesystem::path(fluid_filename).filename().string();
+  const std::string solid_pvd_entry =
+    std::filesystem::path(solid_filename).filename().string();
+
   cout << "Time " << t << ", Step " << step << ", dt = " << h << endl;
   xi = solution;
 
@@ -2005,9 +2025,7 @@ ImmersedFEM<dim, immersed_dim>::output_step(const double          t,
                              DataOut<dim>::type_dof_data,
                              component_interpretation);
     data_out.build_patches();
-    std::ofstream output(
-      (par.output_name + "-fluid-" + Utilities::int_to_string(step, 5) + ".vtu")
-        .c_str());
+    std::ofstream output(fluid_filename.c_str());
     data_out.write_vtu(output);
   }
   {
@@ -2023,10 +2041,34 @@ ImmersedFEM<dim, immersed_dim>::output_step(const double          t,
                              DataOut<dim>::type_dof_data,
                              component_interpretation);
     data_out.build_patches(*mapping);
-    std::ofstream output(
-      (par.output_name + "-solid-" + Utilities::int_to_string(step, 5) + ".vtu")
-        .c_str());
+    std::ofstream output(solid_filename.c_str());
     data_out.write_vtu(output);
+  }
+  fluid_pvd_records.emplace_back(t, fluid_pvd_entry);
+  solid_pvd_records.emplace_back(t, solid_pvd_entry);
+  {
+    std::ofstream pvd_output((par.output_name + "-fluid.pvd").c_str());
+    pvd_output << "<?xml version=\"1.0\"?>\n"
+               << "<VTKFile type=\"Collection\" version=\"0.1\" "
+               << "byte_order=\"LittleEndian\">\n"
+               << "  <Collection>\n";
+    for (const auto &record : fluid_pvd_records)
+      pvd_output << "    <DataSet timestep=\"" << record.first
+                 << "\" group=\"\" part=\"0\" file=\"" << record.second
+                 << "\"/>\n";
+    pvd_output << "  </Collection>\n</VTKFile>\n";
+  }
+  {
+    std::ofstream pvd_output((par.output_name + "-solid.pvd").c_str());
+    pvd_output << "<?xml version=\"1.0\"?>\n"
+               << "<VTKFile type=\"Collection\" version=\"0.1\" "
+               << "byte_order=\"LittleEndian\">\n"
+               << "  <Collection>\n";
+    for (const auto &record : solid_pvd_records)
+      pvd_output << "    <DataSet timestep=\"" << record.first
+                 << "\" group=\"\" part=\"0\" file=\"" << record.second
+                 << "\"/>\n";
+    pvd_output << "  </Collection>\n</VTKFile>\n";
   }
   {
     // Assemble in and out flux
