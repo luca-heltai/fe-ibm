@@ -146,18 +146,41 @@ public:
 
   std::string output_name;
 
+  unsigned int dirichlet_bc_indicator;
+
   SUNDIALS::IDA<Vector<double>>::AdditionalData dae_data;
 };
 
 template <int dim, int immersed_dim>
 ProblemParameters<dim, immersed_dim>::ProblemParameters(
   const std::string &parameter_file)
-  : W_0(dim)
+  : degree(2)
+  , rho_f(1.0)
+  , eta_f(1.0)
+  , rho_s(1.0)
+  , eta_s(1.0)
+  , dt(0.1)
+  , T(1.0)
+  , W_0(dim)
   , u_0(dim + 1)
   , u_g(dim + 1)
   , u_gt(dim + 1)
   , force(dim + 1)
+  , ref_f(4)
+  , ref_s(1)
   , component_mask(dim + 1, true)
+  , update_jacobian_continuously(false)
+  , same_density(false)
+  , same_viscosity(false)
+  , solid_is_compressible(false)
+  , semi_implicit(true)
+  , use_sundials(false)
+  , fix_pressure(false)
+  , pressure_constant(0.0)
+  , solid_mesh("../mesh/solid_square.inp")
+  , fluid_mesh("../mesh/fluid_square.inp")
+  , output_name("out/square")
+  , dirichlet_bc_indicator(1)
   , dae_data()
 {
   this->enter_subsection("W0");
@@ -181,69 +204,27 @@ ProblemParameters<dim, immersed_dim>::ProblemParameters(
   this->leave_subsection();
 
   this->enter_subsection("DAE");
-  this->declare_entry("Initial time",
-                      std::to_string(dae_data.initial_time),
-                      Patterns::Double());
-  this->declare_entry("Final time",
-                      std::to_string(dae_data.final_time),
-                      Patterns::Double());
-  this->declare_entry("Initial step size",
-                      std::to_string(dae_data.initial_step_size),
-                      Patterns::Double());
-  this->declare_entry("Min step size",
-                      std::to_string(dae_data.minimum_step_size),
-                      Patterns::Double());
-  this->declare_entry("Output period",
-                      std::to_string(dae_data.output_period),
-                      Patterns::Double());
-  this->declare_entry("Absolute error tolerance",
-                      std::to_string(dae_data.absolute_tolerance),
-                      Patterns::Double());
-  this->declare_entry("Relative error tolerance",
-                      std::to_string(dae_data.relative_tolerance),
-                      Patterns::Double());
-  this->declare_entry("Maximum number of nonlinear iterations",
-                      std::to_string(dae_data.maximum_non_linear_iterations),
-                      Patterns::Integer(1));
-  this->declare_entry("Maximum number of nonlinear iterations for IC",
-                      std::to_string(dae_data.maximum_non_linear_iterations_ic),
-                      Patterns::Integer(1));
-  this->declare_entry("Maximum BDF order",
-                      std::to_string(dae_data.maximum_order),
-                      Patterns::Integer(1));
-  this->declare_entry("Ignore algebraic terms for error computations",
-                      dae_data.ignore_algebraic_terms_for_errors ? "true" :
-                                                                   "false",
-                      Patterns::Bool());
-  this->declare_entry("Provide jacobian preconditioner",
-                      "true",
-                      Patterns::Bool());
-  this->declare_entry("Provide jacobian product", "true", Patterns::Bool());
-  this->declare_entry("Use iterative algorithm", "true", Patterns::Bool());
+  dae_data.add_parameters(*this);
   this->leave_subsection();
 
-  this->declare_entry("Fluid refinement", "4", Patterns::Integer());
-  this->declare_entry("Solid refinement", "1", Patterns::Integer());
-  this->declare_entry("Delta t", ".1", Patterns::Double());
-  this->declare_entry("Final t", "1", Patterns::Double());
-  this->declare_entry("Update J cont", "false", Patterns::Bool());
-  this->declare_entry("Fluid density", "1", Patterns::Double());
-  this->declare_entry("Fluid viscosity", "1", Patterns::Double());
-  this->declare_entry("Solid viscosity", "1", Patterns::Double());
-  this->declare_entry("Solid density", "1", Patterns::Double());
-  this->declare_entry("Solid is compressible", "false", Patterns::Bool());
-  this->declare_entry("Semi-implicit scheme", "true", Patterns::Bool());
-  this->declare_entry("Use sundials", "false", Patterns::Bool());
-  this->declare_entry("Fix one dof of p", "false", Patterns::Bool());
-  this->declare_entry("Solid pressure constant", "0.", Patterns::Double());
-  this->declare_entry("Solid mesh",
-                      "../mesh/solid_square.inp",
-                      Patterns::Anything());
-  this->declare_entry("Fluid mesh",
-                      "../mesh/fluid_square.inp",
-                      Patterns::Anything());
-  this->declare_entry("Output base name", "out/square", Patterns::Anything());
-  this->declare_entry("Dirichlet BC indicator", "1", Patterns::Integer(0, 254));
+  this->add_parameter("Fluid refinement", ref_f);
+  this->add_parameter("Solid refinement", ref_s);
+  this->add_parameter("Delta t", dt);
+  this->add_parameter("Final t", T);
+  this->add_parameter("Update J cont", update_jacobian_continuously);
+  this->add_parameter("Fluid density", rho_f);
+  this->add_parameter("Fluid viscosity", eta_f);
+  this->add_parameter("Solid viscosity", eta_s);
+  this->add_parameter("Solid density", rho_s);
+  this->add_parameter("Solid is compressible", solid_is_compressible);
+  this->add_parameter("Semi-implicit scheme", semi_implicit);
+  this->add_parameter("Use sundials", use_sundials);
+  this->add_parameter("Fix one dof of p", fix_pressure);
+  this->add_parameter("Solid pressure constant", pressure_constant);
+  this->add_parameter("Solid mesh", solid_mesh);
+  this->add_parameter("Fluid mesh", fluid_mesh);
+  this->add_parameter("Output base name", output_name);
+  this->add_parameter("Dirichlet BC indicator", dirichlet_bc_indicator);
 
   if (std::ifstream(parameter_file.c_str()))
     this->parse_input(parameter_file, "", true);
@@ -281,56 +262,15 @@ ProblemParameters<dim, immersed_dim>::ProblemParameters(
   force.parse_parameters(*this);
   this->leave_subsection();
 
-  this->enter_subsection("DAE");
-  dae_data.initial_time       = this->get_double("Initial time");
-  dae_data.final_time         = this->get_double("Final time");
-  dae_data.initial_step_size  = this->get_double("Initial step size");
-  dae_data.minimum_step_size  = this->get_double("Min step size");
-  dae_data.output_period      = this->get_double("Output period");
-  dae_data.absolute_tolerance = this->get_double("Absolute error tolerance");
-  dae_data.relative_tolerance = this->get_double("Relative error tolerance");
-  dae_data.maximum_non_linear_iterations =
-    this->get_integer("Maximum number of nonlinear iterations");
-  dae_data.maximum_non_linear_iterations_ic =
-    this->get_integer("Maximum number of nonlinear iterations for IC");
-  dae_data.maximum_order = this->get_integer("Maximum BDF order");
-  dae_data.ignore_algebraic_terms_for_errors =
-    this->get_bool("Ignore algebraic terms for error computations");
-  this->leave_subsection();
-
-  ref_f                        = this->get_integer("Fluid refinement");
-  ref_s                        = this->get_integer("Solid refinement");
-  dt                           = this->get_double("Delta t");
-  T                            = this->get_double("Final t");
-  update_jacobian_continuously = this->get_bool("Update J cont");
-
-  rho_f = this->get_double("Fluid density");
-  eta_f = this->get_double("Fluid viscosity");
-
-  rho_s = this->get_double("Solid density");
-  eta_s = this->get_double("Solid viscosity");
-
   same_viscosity        = (eta_s == eta_f);
   same_density          = (rho_s == rho_f);
-  semi_implicit         = this->get_bool("Semi-implicit scheme");
-  solid_is_compressible = this->get_bool("Solid is compressible");
-  use_sundials          = this->get_bool("Use sundials");
-  fix_pressure          = this->get_bool("Fix one dof of p");
-  pressure_constant     = this->get_double("Solid pressure constant");
-
-  solid_mesh  = this->get("Solid mesh");
-  fluid_mesh  = this->get("Fluid mesh");
-  output_name = this->get("Output base name");
-
-  unsigned char id = this->get_integer("Dirichlet BC indicator");
+  const types::boundary_id id = dirichlet_bc_indicator;
 
   component_mask[dim] = false;
   static Functions::ZeroFunction<dim> zero(dim + 1);
   zero_boundary_map[id] = &zero;
   boundary_map[id]      = &u_g;
   boundary_map_t[id]    = &u_gt;
-
-  degree = 2;
 }
 
 // The following class defines objects consisting

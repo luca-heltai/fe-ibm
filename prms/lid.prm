@@ -18,16 +18,29 @@ set Use sundials           = true
 
 
 subsection DAE
-  set Absolute error tolerance        = 1e-4
-  set Final time                      = 100000
-  set Initial step size               = 1e-6
-  set Initial time                    = 0
-  set Min step size                   = 5e-5
-  set Output period                   = .04
-  set Provide jacobian preconditioner = true
-  set Provide jacobian product        = true
-  set Relative error tolerance        = 1e-3
-  set Use iterative algorithm         = true
+  set Final time                        = 100000
+  set Initial time                      = 0
+  set Time interval between each output = .04
+
+  subsection Running parameters
+    set Initial step size                      = 1e-6
+    set Maximum number of nonlinear iterations = 10
+    set Maximum order of BDF                   = 5
+    set Minimum step size                      = 5e-5
+  end
+
+  subsection Error control
+    set Absolute error tolerance                      = 1e-4
+    set Ignore algebraic terms for error computations = true
+    set Relative error tolerance                      = 1e-3
+  end
+
+  subsection Initial condition correction parameters
+    set Correction type after restart                                          = use_y_diff
+    set Correction type at initial time                                        = use_y_diff
+    set Factor to use when converting from the integrator tolerance to the linear solver tolerance = 0
+    set Maximum number of nonlinear iterations                                 = 5
+  end
 end
 
 
@@ -78,5 +91,4 @@ end
 subsection ug
   set Function expression = if(y>.99, 1, 0); 0; 0
 end
-
 
